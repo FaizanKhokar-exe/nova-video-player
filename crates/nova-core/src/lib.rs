@@ -3,6 +3,7 @@
 pub mod db;
 pub mod diag;
 pub mod error;
+pub mod explain;
 pub mod history;
 pub mod hwdec;
 pub mod mediainfo;
