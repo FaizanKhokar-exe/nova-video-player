@@ -30,7 +30,7 @@ CI (`.github/workflows/ci.yml`) repeats all of this on Linux and runs the Rust e
 | Thumbnails + timeline sprite generation, bounded cache | ✅ | real ffmpeg; LRU eviction test |
 | Frame step/back, A–B loop, aspect, rotate, zoom, deinterlace, video adjust, equalizer/night-mode filter chain, channel layout | ✅ | property round-trips in real libmpv (headless: effects not visually checked) |
 | Error explanations (format/missing/permission/codec/truncated/GPU/audio) | ✅ | real libmpv "unrecognized format" → explained |
-| Hardware-decode planner (codec/profile/bit-depth/size/vendor aware, warnings, user modes) | ✅ logic | 14 tests. ⏳ real decoders unverified |
+| Hardware-decode planner (codec/profile/bit-depth/size/vendor aware, warnings, user modes) | ✅ logic | 12 tests. ⏳ real decoders unverified |
 | Diagnostics analyser (drop-rate window, decoder- vs render-bound, silent HW fallback, 8K honesty) | ✅ logic | 10 tests. ⏳ real counters on GPU |
 | Diagnostics "report" with path redaction | ✅ | vitest |
 | UI: dashboard, player, Subtitle Studio, audio/video/info/diagnostics/playlist panels, settings, shortcut editor, themes, toasts | 🎭 | Playwright screenshots, no console errors, against mock backend |
