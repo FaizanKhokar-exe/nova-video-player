@@ -22,7 +22,7 @@ See [docs/WINDOWS_DEV.md](docs/WINDOWS_DEV.md). In short (Windows, PowerShell):
 ```powershell
 npm ci
 .\scripts\fetch-windows-deps.ps1   # LGPL libmpv + FFmpeg
-npm run tauri dev                  # or: npx tauri build  -> installer in src-tauri\target\release\bundle\nsis
+npm run tauri dev                  # or: npx tauri build  -> installer in target\release\bundle\nsis
 ```
 GitHub Actions (`.github/workflows/ci.yml`) builds the installer on `windows-latest` and runs the engine tests there.
 

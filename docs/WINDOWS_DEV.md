@@ -18,7 +18,7 @@ git checkout feat/phase-1-playback        # or main after merging
 npm ci
 .\scripts\fetch-windows-deps.ps1          # libmpv-2.dll -> src-tauri\lib, ffmpeg/ffprobe -> src-tauri\bin
 npm run tauri dev                         # live development window
-npx tauri build                           # installer: src-tauri\target\release\bundle\nsis\Nova Video_0.1.0_x64-setup.exe
+npx tauri build                           # installer: target\release\bundle\nsis\Nova Video_0.1.0_x64-setup.exe
 ```
 No Windows PC at hand? Push the repo to GitHub: the **CI** workflow builds the installer and uploads it as an artifact.
 
