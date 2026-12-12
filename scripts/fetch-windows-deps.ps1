@@ -13,9 +13,27 @@ New-Item -ItemType Directory -Force $tmp, "$root\src-tauri\lib", "$root\src-taur
 Write-Host "== libmpv (LGPL) =="
 $headers = @{ "User-Agent" = "nova-video-build" }
 if ($env:GITHUB_TOKEN) { $headers["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
-$rel = Invoke-RestMethod "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers $headers
-$asset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-lgpl-x86_64-(?!v3).*\.7z$' } | Select-Object -First 1
-if (-not $asset) { throw "Could not find an mpv-dev-lgpl-x86_64 asset in the latest release." }
+# Look through the most recent releases of each source until an LGPL libmpv dev archive is found.
+# GPL builds (plain "mpv-dev-x86_64-*") are never used as a fallback.
+$sources = @("shinchiro/mpv-winbuild-cmake", "zhongfly/mpv-winbuild")
+$asset = $null
+$seen = @()
+foreach ($repo in $sources) {
+  try {
+    $releases = Invoke-RestMethod "https://api.github.com/repos/$repo/releases?per_page=15" -Headers $headers
+  } catch { Write-Host "Could not list releases of ${repo}: $($_.Exception.Message)"; continue }
+  foreach ($rel in $releases) {
+    $names = @($rel.assets | ForEach-Object { $_.name })
+    $seen += "$repo $($rel.tag_name): " + (($names | Where-Object { $_ -match 'mpv' }) -join ", ")
+    $asset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-lgpl-x86_64-(?!v3).*\.7z$' } | Select-Object -First 1
+    if ($asset) { break }
+  }
+  if ($asset) { break }
+}
+if (-not $asset) {
+  Write-Host "Assets seen (for debugging):"; $seen | ForEach-Object { Write-Host "  $_" }
+  throw "Could not find an mpv-dev-lgpl-x86_64 asset in the recent releases."
+}
 Write-Host "Downloading $($asset.name)"
 $mpv7z = Join-Path $tmp $asset.name
 Invoke-WebRequest $asset.browser_download_url -OutFile $mpv7z
