@@ -5,5 +5,6 @@ dist/
 .env
 .env.*
 src-tauri/lib/*.dll
-src-tauri/bin/
+src-tauri/bin/*.exe
+src-tauri/lib/*.so*
 src-tauri/gen/
