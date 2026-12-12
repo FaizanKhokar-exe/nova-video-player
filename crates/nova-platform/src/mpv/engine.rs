@@ -30,13 +30,23 @@ pub enum Event {
     Shutdown,
     StartFile,
     FileLoaded,
-    EndFile { reason: EndReason, error: Option<String> },
-    PropertyChange { name: String, value: Option<String> },
+    EndFile {
+        reason: EndReason,
+        error: Option<String>,
+    },
+    PropertyChange {
+        name: String,
+        value: Option<String>,
+    },
     VideoReconfig,
     AudioReconfig,
     Seek,
     PlaybackRestart,
-    Log { level: String, prefix: String, text: String },
+    Log {
+        level: String,
+        prefix: String,
+        text: String,
+    },
     Other(i32),
 }
 
@@ -52,7 +62,10 @@ pub struct Engine {
 }
 
 fn cstr(s: &str) -> Result<CString, MpvError> {
-    CString::new(s).map_err(|_| MpvError { code: -1, message: format!("string contains NUL byte: {s:?}") })
+    CString::new(s).map_err(|_| MpvError {
+        code: -1,
+        message: format!("string contains NUL byte: {s:?}"),
+    })
 }
 
 impl Engine {
@@ -61,9 +74,16 @@ impl Engine {
     pub fn new(lib: Arc<MpvLib>, options: &[(&str, String)]) -> Result<Arc<Engine>, MpvError> {
         let h = unsafe { (lib.create)() };
         if h.is_null() {
-            return Err(MpvError { code: -1, message: "mpv_create returned NULL (is LC_NUMERIC set to a non-C locale?)".into() });
+            return Err(MpvError {
+                code: -1,
+                message: "mpv_create returned NULL (is LC_NUMERIC set to a non-C locale?)".into(),
+            });
         }
-        let eng = Engine { lib, h: RawHandle(h), event_lock: Mutex::new(()) };
+        let eng = Engine {
+            lib,
+            h: RawHandle(h),
+            event_lock: Mutex::new(()),
+        };
         for (k, v) in options {
             let (kc, vc) = (cstr(k)?, cstr(v)?);
             let rc = unsafe { (eng.lib.set_option_string)(eng.h.0, kc.as_ptr(), vc.as_ptr()) };
@@ -82,13 +102,28 @@ impl Engine {
     fn err(&self, code: i32, ctx: &str) -> MpvError {
         let msg = unsafe {
             let p = (self.lib.error_string)(code);
-            if p.is_null() { "unknown".to_string() } else { CStr::from_ptr(p).to_string_lossy().into_owned() }
+            if p.is_null() {
+                "unknown".to_string()
+            } else {
+                CStr::from_ptr(p).to_string_lossy().into_owned()
+            }
         };
-        MpvError { code, message: if ctx.is_empty() { msg } else { format!("{ctx}: {msg}") } }
+        MpvError {
+            code,
+            message: if ctx.is_empty() {
+                msg
+            } else {
+                format!("{ctx}: {msg}")
+            },
+        }
     }
 
     fn check(&self, rc: i32, ctx: &str) -> Result<(), MpvError> {
-        if rc < 0 { Err(self.err(rc, ctx)) } else { Ok(()) }
+        if rc < 0 {
+            Err(self.err(rc, ctx))
+        } else {
+            Ok(())
+        }
     }
 
     pub fn api_version(&self) -> (u32, u32) {
@@ -100,7 +135,10 @@ impl Engine {
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
         ptrs.push(std::ptr::null());
         let rc = unsafe { (self.lib.command)(self.h.0, ptrs.as_mut_ptr()) };
-        self.check(rc, &format!("command {}", args.first().copied().unwrap_or("")))
+        self.check(
+            rc,
+            &format!("command {}", args.first().copied().unwrap_or("")),
+        )
     }
 
     pub fn set_property(&self, name: &str, value: &str) -> Result<(), MpvError> {
@@ -173,7 +211,10 @@ impl Engine {
                 EV_PLAYBACK_RESTART => Event::PlaybackRestart,
                 EV_END_FILE => {
                     if e.data.is_null() {
-                        return Event::EndFile { reason: EndReason::Unknown, error: None };
+                        return Event::EndFile {
+                            reason: EndReason::Unknown,
+                            error: None,
+                        };
                     }
                     let d = &*(e.data as *const MpvEventEndFile);
                     let reason = match d.reason {
@@ -206,8 +247,18 @@ impl Engine {
                         return Event::Other(e.event_id);
                     }
                     let m = &*(e.data as *const MpvEventLogMessage);
-                    let s = |p: *const c_char| if p.is_null() { String::new() } else { CStr::from_ptr(p).to_string_lossy().trim_end().to_string() };
-                    Event::Log { level: s(m.level), prefix: s(m.prefix), text: s(m.text) }
+                    let s = |p: *const c_char| {
+                        if p.is_null() {
+                            String::new()
+                        } else {
+                            CStr::from_ptr(p).to_string_lossy().trim_end().to_string()
+                        }
+                    };
+                    Event::Log {
+                        level: s(m.level),
+                        prefix: s(m.prefix),
+                        text: s(m.text),
+                    }
                 }
                 other => Event::Other(other),
             }

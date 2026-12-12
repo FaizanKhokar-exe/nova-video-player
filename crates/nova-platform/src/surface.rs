@@ -64,7 +64,15 @@ mod imp {
                     return Err("CreateWindowExW failed for the video surface".into());
                 }
                 // Keep the surface UNDER the WebView so the transparent UI draws on top of the video.
-                SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                SetWindowPos(
+                    hwnd,
+                    HWND_BOTTOM,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
                 Ok(VideoSurface { hwnd })
             }
         }
@@ -78,14 +86,29 @@ mod imp {
         pub fn resize(&self, width: i32, height: i32) {
             unsafe {
                 MoveWindow(self.hwnd, 0, 0, width.max(1), height.max(1), 1);
-                SetWindowPos(self.hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-                EnumChildWindows(self.hwnd, Some(resize_child), ((width.max(1) as isize) << 32 | height.max(1) as isize) as LPARAM);
+                SetWindowPos(
+                    self.hwnd,
+                    HWND_BOTTOM,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+                EnumChildWindows(
+                    self.hwnd,
+                    Some(resize_child),
+                    ((width.max(1) as isize) << 32 | height.max(1) as isize) as LPARAM,
+                );
             }
         }
     }
 
     unsafe extern "system" fn resize_child(child: HWND, lparam: LPARAM) -> BOOL {
-        let (w, h) = ((lparam as isize >> 32) as i32, (lparam as isize & 0xffff_ffff) as i32);
+        let (w, h) = (
+            (lparam as isize >> 32) as i32,
+            (lparam as isize & 0xffff_ffff) as i32,
+        );
         MoveWindow(child, 0, 0, w, h, 1);
         1
     }

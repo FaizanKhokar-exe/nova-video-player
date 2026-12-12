@@ -68,7 +68,9 @@ impl Database {
     }
 
     pub fn schema_version(&self) -> Result<i64> {
-        Ok(self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+        Ok(self
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))?)
     }
 
     fn migrate(&mut self) -> Result<()> {
@@ -88,11 +90,15 @@ impl Database {
 
     /// Returns Ok(()) when SQLite's own integrity check passes.
     pub fn integrity_check(&self) -> Result<()> {
-        let res: String = self.conn.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+        let res: String = self
+            .conn
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
         if res == "ok" {
             Ok(())
         } else {
-            Err(crate::NovaError::Invalid(format!("integrity check failed: {res}")))
+            Err(crate::NovaError::Invalid(format!(
+                "integrity check failed: {res}"
+            )))
         }
     }
 }
@@ -114,10 +120,15 @@ mod tests {
         let p = dir.path().join("nova.db");
         {
             let db = Database::open(&p).unwrap();
-            db.conn.execute("INSERT INTO settings(key,value) VALUES('a','1')", []).unwrap();
+            db.conn
+                .execute("INSERT INTO settings(key,value) VALUES('a','1')", [])
+                .unwrap();
         }
         let db = Database::open(&p).unwrap();
-        let v: String = db.conn.query_row("SELECT value FROM settings WHERE key='a'", [], |r| r.get(0)).unwrap();
+        let v: String = db
+            .conn
+            .query_row("SELECT value FROM settings WHERE key='a'", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(v, "1");
         assert_eq!(db.schema_version().unwrap(), latest_version());
     }
@@ -133,6 +144,8 @@ mod tests {
         }
         let db = Database::open(&p).unwrap();
         assert_eq!(db.schema_version().unwrap(), latest_version());
-        db.conn.execute("INSERT INTO file_prefs(path,json) VALUES('x','{}')", []).unwrap();
+        db.conn
+            .execute("INSERT INTO file_prefs(path,json) VALUES('x','{}')", [])
+            .unwrap();
     }
 }

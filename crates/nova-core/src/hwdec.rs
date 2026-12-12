@@ -26,7 +26,11 @@ impl GpuVendor {
             _ => {}
         }
         let n = name.to_ascii_lowercase();
-        if n.contains("nvidia") || n.contains("geforce") || n.contains("quadro") || n.contains("rtx") {
+        if n.contains("nvidia")
+            || n.contains("geforce")
+            || n.contains("quadro")
+            || n.contains("rtx")
+        {
             GpuVendor::Nvidia
         } else if n.contains("amd") || n.contains("radeon") || n.contains("ati ") {
             GpuVendor::Amd
@@ -60,7 +64,9 @@ pub struct SystemInfo {
 impl SystemInfo {
     /// The adapter most likely to render: prefer a discrete-looking one (largest VRAM).
     pub fn primary_gpu(&self) -> Option<&GpuInfo> {
-        self.gpus.iter().max_by_key(|g| g.dedicated_vram_mb.unwrap_or(0))
+        self.gpus
+            .iter()
+            .max_by_key(|g| g.dedicated_vram_mb.unwrap_or(0))
     }
 }
 
@@ -112,14 +118,18 @@ fn codec_support(v: &VideoStream) -> Support {
             } else if v.bit_depth > 8 {
                 Support::No("10-bit H.264 (Hi10P) is not supported by consumer GPU decoders".into())
             } else if big > 4096 {
-                Support::No("H.264 hardware decoders are limited to 4096 px; this stream is larger".into())
+                Support::No(
+                    "H.264 hardware decoders are limited to 4096 px; this stream is larger".into(),
+                )
             } else {
                 Support::Yes
             }
         }
         "hevc" | "h265" => {
             if chroma != "4:2:0" && !(chroma == "4:4:4" && profile.contains("rext")) {
-                Support::No(format!("HEVC {chroma} is not supported by most GPU decoders"))
+                Support::No(format!(
+                    "HEVC {chroma} is not supported by most GPU decoders"
+                ))
             } else if chroma == "4:4:4" || v.bit_depth > 10 {
                 Support::Maybe("HEVC 4:4:4 / 12-bit needs a recent GPU generation".into())
             } else if big > 4096 {
@@ -130,7 +140,9 @@ fn codec_support(v: &VideoStream) -> Support {
         }
         "vp9" => {
             if v.bit_depth > 10 || chroma != "4:2:0" {
-                Support::No("This VP9 profile (4:4:4 / 12-bit) has no common hardware decoder".into())
+                Support::No(
+                    "This VP9 profile (4:4:4 / 12-bit) has no common hardware decoder".into(),
+                )
             } else if big > 4096 || v.bit_depth == 10 {
                 Support::Maybe("VP9 10-bit / 8K needs a recent GPU".into())
             } else {
@@ -151,10 +163,13 @@ fn codec_support(v: &VideoStream) -> Support {
                 Support::Yes
             }
         }
-        "mpeg4" | "msmpeg4v3" | "flv1" | "vp8" | "theora" | "prores" | "dnxhd" | "mjpeg" | "rv40" | "wmv2" | "wmv1" => {
-            Support::No(format!("{codec} has no mainstream GPU decoder; software decoding is normal"))
-        }
-        _ => Support::Maybe("Unknown codec; trying hardware, software will take over if refused".into()),
+        "mpeg4" | "msmpeg4v3" | "flv1" | "vp8" | "theora" | "prores" | "dnxhd" | "mjpeg"
+        | "rv40" | "wmv2" | "wmv1" => Support::No(format!(
+            "{codec} has no mainstream GPU decoder; software decoding is normal"
+        )),
+        _ => Support::Maybe(
+            "Unknown codec; trying hardware, software will take over if refused".into(),
+        ),
     }
 }
 
@@ -207,7 +222,13 @@ pub fn plan(input: &PlanInput) -> HwdecPlan {
     if !usable {
         rationale.push("Using software decoding for this stream.".into());
         warnings.extend(software_warnings(v, input.cpu_threads));
-        return HwdecPlan { candidates: vec!["no".into()], mpv_value: "no".into(), expect_software, rationale, warnings };
+        return HwdecPlan {
+            candidates: vec!["no".into()],
+            mpv_value: "no".into(),
+            expect_software,
+            rationale,
+            warnings,
+        };
     }
 
     let vendor = input.gpu.map(|g| g.vendor).unwrap_or(GpuVendor::Unknown);
@@ -217,7 +238,11 @@ pub fn plan(input: &PlanInput) -> HwdecPlan {
         Platform::Windows => {
             // D3D11VA works across all three vendors and is the best general choice; NVDEC is a strong
             // second on NVIDIA; DXVA2 is legacy and only useful on old drivers.
-            let (d3d, d3d_alt) = if copy { ("d3d11va-copy", "d3d11va") } else { ("d3d11va", "d3d11va-copy") };
+            let (d3d, d3d_alt) = if copy {
+                ("d3d11va-copy", "d3d11va")
+            } else {
+                ("d3d11va", "d3d11va-copy")
+            };
             if vendor == GpuVendor::Nvidia {
                 c.extend([d3d, if copy { "nvdec-copy" } else { "nvdec" }, d3d_alt]);
                 rationale.push("NVIDIA GPU detected: trying D3D11VA, then NVDEC.".into());
@@ -225,15 +250,25 @@ pub fn plan(input: &PlanInput) -> HwdecPlan {
                 c.extend([d3d, d3d_alt]);
                 rationale.push(match vendor {
                     GpuVendor::Amd => "AMD GPU detected: using D3D11VA.".to_string(),
-                    GpuVendor::Intel => "Intel GPU detected: using D3D11VA (Quick Sync via the Windows driver).".to_string(),
+                    GpuVendor::Intel => {
+                        "Intel GPU detected: using D3D11VA (Quick Sync via the Windows driver)."
+                            .to_string()
+                    }
                     _ => "GPU vendor unknown: trying D3D11VA.".to_string(),
                 });
             }
-            if matches!(v.codec.as_str(), "h264" | "mpeg2video" | "vc1" | "wmv3" | "hevc") {
+            if matches!(
+                v.codec.as_str(),
+                "h264" | "mpeg2video" | "vc1" | "wmv3" | "hevc"
+            ) {
                 c.push("dxva2-copy");
             }
         }
-        Platform::MacOs => c.push(if copy { "videotoolbox-copy" } else { "videotoolbox" }),
+        Platform::MacOs => c.push(if copy {
+            "videotoolbox-copy"
+        } else {
+            "videotoolbox"
+        }),
         Platform::Linux => c.extend(["vaapi", "nvdec", "vaapi-copy"]),
     }
     if copy {
@@ -244,7 +279,13 @@ pub fn plan(input: &PlanInput) -> HwdecPlan {
     if v.width.max(v.height) >= 7680 {
         warnings.push("8K stream: playback depends heavily on your GPU generation, driver, and memory bandwidth.".into());
     }
-    HwdecPlan { mpv_value: candidates.join(","), candidates, expect_software, rationale, warnings }
+    HwdecPlan {
+        mpv_value: candidates.join(","),
+        candidates,
+        expect_software,
+        rationale,
+        warnings,
+    }
 }
 
 /// Rough heuristic only: how likely is it that *software* decoding keeps up? Used for warnings, never for refusing.
@@ -353,28 +394,62 @@ mod tests {
     use super::*;
 
     fn video(codec: &str, w: u32, h: u32, depth: u8, chroma: &str) -> VideoStream {
-        VideoStream { codec: codec.into(), width: w, height: h, bit_depth: depth, chroma: Some(chroma.into()), fps: Some(24.0), ..Default::default() }
+        VideoStream {
+            codec: codec.into(),
+            width: w,
+            height: h,
+            bit_depth: depth,
+            chroma: Some(chroma.into()),
+            fps: Some(24.0),
+            ..Default::default()
+        }
     }
     fn gpu(v: GpuVendor) -> GpuInfo {
-        GpuInfo { name: "x".into(), vendor: v, dedicated_vram_mb: None, driver_version: None }
+        GpuInfo {
+            name: "x".into(),
+            vendor: v,
+            dedicated_vram_mb: None,
+            driver_version: None,
+        }
     }
     fn plan_for(v: &VideoStream, vendor: GpuVendor, mode: &str, filters: bool) -> HwdecPlan {
         let g = gpu(vendor);
-        plan(&PlanInput { video: v, gpu: Some(&g), platform: Platform::Windows, mode, needs_cpu_filters: filters, cpu_threads: 8 })
+        plan(&PlanInput {
+            video: v,
+            gpu: Some(&g),
+            platform: Platform::Windows,
+            mode,
+            needs_cpu_filters: filters,
+            cpu_threads: 8,
+        })
     }
 
     #[test]
     fn vendor_detection() {
         assert_eq!(GpuVendor::detect(Some(0x10DE), ""), GpuVendor::Nvidia);
-        assert_eq!(GpuVendor::detect(None, "AMD Radeon RX 6600"), GpuVendor::Amd);
-        assert_eq!(GpuVendor::detect(None, "Intel(R) UHD Graphics 620"), GpuVendor::Intel);
-        assert_eq!(GpuVendor::detect(Some(0x1414), "Microsoft Basic Render Driver"), GpuVendor::Other);
+        assert_eq!(
+            GpuVendor::detect(None, "AMD Radeon RX 6600"),
+            GpuVendor::Amd
+        );
+        assert_eq!(
+            GpuVendor::detect(None, "Intel(R) UHD Graphics 620"),
+            GpuVendor::Intel
+        );
+        assert_eq!(
+            GpuVendor::detect(Some(0x1414), "Microsoft Basic Render Driver"),
+            GpuVendor::Other
+        );
         assert_eq!(GpuVendor::detect(None, ""), GpuVendor::Unknown);
     }
 
     #[test]
     fn h264_1080p_uses_d3d11va_first() {
-        let p = plan_for(&video("h264", 1920, 1080, 8, "4:2:0"), GpuVendor::Intel, "auto", false);
+        let p = plan_for(
+            &video("h264", 1920, 1080, 8, "4:2:0"),
+            GpuVendor::Intel,
+            "auto",
+            false,
+        );
         assert_eq!(p.candidates[0], "d3d11va");
         assert_eq!(p.candidates.last().unwrap(), "no");
         assert!(!p.expect_software);
@@ -382,15 +457,33 @@ mod tests {
 
     #[test]
     fn nvidia_adds_nvdec() {
-        let p = plan_for(&video("hevc", 3840, 2160, 10, "4:2:0"), GpuVendor::Nvidia, "auto", false);
+        let p = plan_for(
+            &video("hevc", 3840, 2160, 10, "4:2:0"),
+            GpuVendor::Nvidia,
+            "auto",
+            false,
+        );
         assert_eq!(&p.candidates[..3], ["d3d11va", "nvdec", "d3d11va-copy"]);
-        let a = plan_for(&video("hevc", 3840, 2160, 10, "4:2:0"), GpuVendor::Amd, "auto", false);
-        assert!(!a.candidates.contains(&"nvdec".to_string()), "never offer NVDEC on a non-NVIDIA GPU");
+        let a = plan_for(
+            &video("hevc", 3840, 2160, 10, "4:2:0"),
+            GpuVendor::Amd,
+            "auto",
+            false,
+        );
+        assert!(
+            !a.candidates.contains(&"nvdec".to_string()),
+            "never offer NVDEC on a non-NVIDIA GPU"
+        );
     }
 
     #[test]
     fn hi10p_h264_is_software() {
-        let p = plan_for(&video("h264", 1920, 1080, 10, "4:2:0"), GpuVendor::Nvidia, "auto", false);
+        let p = plan_for(
+            &video("h264", 1920, 1080, 10, "4:2:0"),
+            GpuVendor::Nvidia,
+            "auto",
+            false,
+        );
         assert!(p.expect_software);
         assert_eq!(p.mpv_value, "no");
         assert!(p.rationale.iter().any(|r| r.contains("Hi10P")));
@@ -398,20 +491,35 @@ mod tests {
 
     #[test]
     fn h264_over_4096_is_software() {
-        let p = plan_for(&video("h264", 7680, 4320, 8, "4:2:0"), GpuVendor::Nvidia, "auto", false);
+        let p = plan_for(
+            &video("h264", 7680, 4320, 8, "4:2:0"),
+            GpuVendor::Nvidia,
+            "auto",
+            false,
+        );
         assert!(p.expect_software);
     }
 
     #[test]
     fn eight_k_hevc_tries_hw_with_warning() {
-        let p = plan_for(&video("hevc", 7680, 4320, 10, "4:2:0"), GpuVendor::Nvidia, "auto", false);
+        let p = plan_for(
+            &video("hevc", 7680, 4320, 10, "4:2:0"),
+            GpuVendor::Nvidia,
+            "auto",
+            false,
+        );
         assert!(!p.expect_software);
         assert!(p.warnings.iter().any(|w| w.contains("8K")));
     }
 
     #[test]
     fn cpu_filters_prefer_copy() {
-        let p = plan_for(&video("h264", 1920, 1080, 8, "4:2:0"), GpuVendor::Amd, "auto", true);
+        let p = plan_for(
+            &video("h264", 1920, 1080, 8, "4:2:0"),
+            GpuVendor::Amd,
+            "auto",
+            true,
+        );
         assert_eq!(p.candidates[0], "d3d11va-copy");
     }
 
@@ -419,13 +527,32 @@ mod tests {
     fn user_modes_are_respected() {
         let v = video("h264", 1920, 1080, 8, "4:2:0");
         assert_eq!(plan_for(&v, GpuVendor::Intel, "off", false).mpv_value, "no");
-        assert_eq!(plan_for(&v, GpuVendor::Intel, "nvdec", false).mpv_value, "nvdec");
+        assert_eq!(
+            plan_for(&v, GpuVendor::Intel, "nvdec", false).mpv_value,
+            "nvdec"
+        );
     }
 
     #[test]
     fn legacy_codecs_are_software() {
-        assert!(plan_for(&video("mpeg4", 720, 480, 8, "4:2:0"), GpuVendor::Nvidia, "auto", false).expect_software);
-        assert!(!plan_for(&video("mpeg2video", 720, 480, 8, "4:2:0"), GpuVendor::Nvidia, "auto", false).expect_software);
+        assert!(
+            plan_for(
+                &video("mpeg4", 720, 480, 8, "4:2:0"),
+                GpuVendor::Nvidia,
+                "auto",
+                false
+            )
+            .expect_software
+        );
+        assert!(
+            !plan_for(
+                &video("mpeg2video", 720, 480, 8, "4:2:0"),
+                GpuVendor::Nvidia,
+                "auto",
+                false
+            )
+            .expect_software
+        );
     }
 
     #[test]
@@ -433,13 +560,25 @@ mod tests {
         let mut v = video("av1", 7680, 4320, 10, "4:4:4");
         v.fps = Some(60.0);
         let g = gpu(GpuVendor::Intel);
-        let p = plan(&PlanInput { video: &v, gpu: Some(&g), platform: Platform::Windows, mode: "off", needs_cpu_filters: false, cpu_threads: 4 });
+        let p = plan(&PlanInput {
+            video: &v,
+            gpu: Some(&g),
+            platform: Platform::Windows,
+            mode: "off",
+            needs_cpu_filters: false,
+            cpu_threads: 4,
+        });
         assert!(p.warnings.iter().any(|w| w.contains("too heavy")));
     }
 
     #[test]
     fn every_profile_has_vo_and_is_nonempty() {
-        for p in [PerfProfile::Quality, PerfProfile::Balanced, PerfProfile::Performance, PerfProfile::SoftwareSafe] {
+        for p in [
+            PerfProfile::Quality,
+            PerfProfile::Balanced,
+            PerfProfile::Performance,
+            PerfProfile::SoftwareSafe,
+        ] {
             let o = profile_options(p);
             assert!(o.iter().any(|(k, _)| *k == "vo"));
             let mut keys: Vec<_> = o.iter().map(|(k, _)| *k).collect();
@@ -454,10 +593,23 @@ mod tests {
     #[test]
     fn primary_gpu_prefers_vram() {
         let s = SystemInfo {
-            os: "w".into(), cpu_name: "c".into(), cpu_threads: 8, ram_mb: 16000,
+            os: "w".into(),
+            cpu_name: "c".into(),
+            cpu_threads: 8,
+            ram_mb: 16000,
             gpus: vec![
-                GpuInfo { name: "igpu".into(), vendor: GpuVendor::Intel, dedicated_vram_mb: Some(128), driver_version: None },
-                GpuInfo { name: "dgpu".into(), vendor: GpuVendor::Nvidia, dedicated_vram_mb: Some(8192), driver_version: None },
+                GpuInfo {
+                    name: "igpu".into(),
+                    vendor: GpuVendor::Intel,
+                    dedicated_vram_mb: Some(128),
+                    driver_version: None,
+                },
+                GpuInfo {
+                    name: "dgpu".into(),
+                    vendor: GpuVendor::Nvidia,
+                    dedicated_vram_mb: Some(8192),
+                    driver_version: None,
+                },
             ],
         };
         assert_eq!(s.primary_gpu().unwrap().name, "dgpu");

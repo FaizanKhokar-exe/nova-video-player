@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 #[serde(default)]
 pub struct SubtitleStyle {
     pub font: String,
-    pub size: u32,       // mpv sub-font-size (scaled pixels), 20..=120
-    pub color: String,   // #RRGGBB
+    pub size: u32,     // mpv sub-font-size (scaled pixels), 20..=120
+    pub color: String, // #RRGGBB
     pub outline_color: String,
     pub outline_size: f32, // 0..=8
     pub shadow: f32,       // 0..=8
@@ -108,13 +108,24 @@ impl Settings {
             self.accent = d.accent;
         }
         self.volume = self.volume.min(130);
-        if !["quality", "balanced", "performance", "software-safe"].contains(&self.perf_profile.as_str()) {
+        if !["quality", "balanced", "performance", "software-safe"]
+            .contains(&self.perf_profile.as_str())
+        {
             self.perf_profile = d.perf_profile;
         }
         let hw_ok = self.hwdec_mode == "auto"
             || self.hwdec_mode == "off"
-            || ["d3d11va", "d3d11va-copy", "nvdec", "nvdec-copy", "dxva2", "dxva2-copy", "vaapi", "videotoolbox"]
-                .contains(&self.hwdec_mode.as_str());
+            || [
+                "d3d11va",
+                "d3d11va-copy",
+                "nvdec",
+                "nvdec-copy",
+                "dxva2",
+                "dxva2-copy",
+                "vaapi",
+                "videotoolbox",
+            ]
+            .contains(&self.hwdec_mode.as_str());
         if !hw_ok {
             self.hwdec_mode = "auto".into();
         }
@@ -143,11 +154,17 @@ impl Settings {
 
 impl Database {
     pub fn settings_load(&self) -> Result<Settings> {
-        let raw: Option<String> =
-            self.conn.query_row("SELECT value FROM settings WHERE key='app'", [], |r| r.get(0)).optional()?;
+        let raw: Option<String> = self
+            .conn
+            .query_row("SELECT value FROM settings WHERE key='app'", [], |r| {
+                r.get(0)
+            })
+            .optional()?;
         Ok(match raw {
             // A corrupt document falls back to defaults instead of bricking startup.
-            Some(s) => serde_json::from_str::<Settings>(&s).unwrap_or_default().sanitized(),
+            Some(s) => serde_json::from_str::<Settings>(&s)
+                .unwrap_or_default()
+                .sanitized(),
             None => Settings::default(),
         })
     }
@@ -165,7 +182,11 @@ impl Database {
     pub fn kv_get(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .conn
-            .query_row("SELECT value FROM settings WHERE key=?1", params![key], |r| r.get(0))
+            .query_row(
+                "SELECT value FROM settings WHERE key=?1",
+                params![key],
+                |r| r.get(0),
+            )
             .optional()?)
     }
     pub fn kv_set(&self, key: &str, value: &str) -> Result<()> {

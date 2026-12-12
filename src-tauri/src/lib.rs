@@ -10,7 +10,9 @@ use nova_core::settings::Settings;
 use nova_core::{paths, thumbcache, NovaError};
 use nova_platform::ffmpeg;
 use nova_platform::mpv::MpvLib;
-use nova_platform::player::{AudioDevice, Emit, OpenResult, Player, PlayerCmd, PlayerConfig, Shared, Snapshot, Tools};
+use nova_platform::player::{
+    AudioDevice, Emit, OpenResult, Player, PlayerCmd, PlayerConfig, Shared, Snapshot, Tools,
+};
 use nova_platform::surface::VideoSurface;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -46,9 +48,10 @@ struct AppState {
 
 impl AppState {
     fn player(&self) -> R<Arc<Player>> {
-        lock(&self.player)
-            .clone()
-            .ok_or(UiError { code: "player_not_ready", message: "The playback engine has not been started yet.".into() })
+        lock(&self.player).clone().ok_or(UiError {
+            code: "player_not_ready",
+            message: "The playback engine has not been started yet.".into(),
+        })
     }
     fn db(&self) -> MutexGuard<'_, Database> {
         lock(&self.db)
@@ -105,13 +108,24 @@ async fn player_init(app: tauri::AppHandle, window: tauri::WebviewWindow) -> R<(
     if lock(&state.player).is_some() {
         return Ok(());
     }
-    let lib = MpvLib::load(&state.lib_dirs).map_err(|m| UiError { code: "libmpv_missing", message: m })?;
+    let lib = MpvLib::load(&state.lib_dirs).map_err(|m| UiError {
+        code: "libmpv_missing",
+        message: m,
+    })?;
     let libmpv_path = lib.loaded_from.clone();
 
     #[cfg(windows)]
     let surface = {
-        let hwnd = window.hwnd().map_err(|e| UiError { code: "surface", message: e.to_string() })?;
-        Some(Arc::new(VideoSurface::create(hwnd.0 as isize).map_err(|m| UiError { code: "surface", message: m })?))
+        let hwnd = window.hwnd().map_err(|e| UiError {
+            code: "surface",
+            message: e.to_string(),
+        })?;
+        Some(Arc::new(VideoSurface::create(hwnd.0 as isize).map_err(
+            |m| UiError {
+                code: "surface",
+                message: m,
+            },
+        )?))
     };
     #[cfg(not(windows))]
     let surface: Option<Arc<VideoSurface>> = {
@@ -123,7 +137,10 @@ async fn player_init(app: tauri::AppHandle, window: tauri::WebviewWindow) -> R<(
     let emit: Emit = Arc::new(move |name, payload| {
         let _ = h.emit(name, payload);
     });
-    let system = state.system.get_or_init(nova_platform::sysinfo::collect).clone();
+    let system = state
+        .system
+        .get_or_init(nova_platform::sysinfo::collect)
+        .clone();
     let cfg = PlayerConfig {
         wid: surface.as_ref().map(|s| s.wid()),
         headless: false,
@@ -132,14 +149,24 @@ async fn player_init(app: tauri::AppHandle, window: tauri::WebviewWindow) -> R<(
         shader_dir: state.dirs.shaders.clone(),
         libmpv_path,
     };
-    let keep: Option<Box<dyn std::any::Any + Send>> = surface.clone().map(|s| Box::new(s) as Box<dyn std::any::Any + Send>);
+    let keep: Option<Box<dyn std::any::Any + Send>> = surface
+        .clone()
+        .map(|s| Box::new(s) as Box<dyn std::any::Any + Send>);
     let player = Player::start(
         Arc::new(lib),
         cfg,
-        Shared { db: state.db.clone(), emit, tools: state.tools.clone(), system },
+        Shared {
+            db: state.db.clone(),
+            emit,
+            tools: state.tools.clone(),
+            system,
+        },
         keep,
     )
-    .map_err(|e| UiError { code: "engine", message: e.to_string() })?;
+    .map_err(|e| UiError {
+        code: "engine",
+        message: e.to_string(),
+    })?;
 
     if let (Some(s), Ok(size)) = (&surface, window.inner_size()) {
         s.resize(size.width as i32, size.height as i32);
@@ -151,13 +178,21 @@ async fn player_init(app: tauri::AppHandle, window: tauri::WebviewWindow) -> R<(
 
 #[tauri::command]
 fn system_info(state: tauri::State<'_, AppState>) -> SystemInfo {
-    state.system.get_or_init(nova_platform::sysinfo::collect).clone()
+    state
+        .system
+        .get_or_init(nova_platform::sysinfo::collect)
+        .clone()
 }
 
 // ------------------------------------------------------------------ playback
 
 #[tauri::command]
-async fn open_file(state: tauri::State<'_, AppState>, path: String, start_s: Option<f64>, paused: Option<bool>) -> R<OpenResult> {
+async fn open_file(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    start_s: Option<f64>,
+    paused: Option<bool>,
+) -> R<OpenResult> {
     let player = state.player()?;
     ui(player.open(&path, start_s, paused.unwrap_or(false)))
 }
@@ -194,7 +229,10 @@ async fn screenshot(state: tauri::State<'_, AppState>) -> R<String> {
 
 #[tauri::command]
 fn reveal(app: tauri::AppHandle, path: String) -> R<()> {
-    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| UiError { code: "io", message: e.to_string() })?;
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| UiError {
+        code: "io",
+        message: e.to_string(),
+    })?;
     let _ = app;
     Ok(())
 }
@@ -207,12 +245,24 @@ fn expand_dropped(inputs: Vec<String>) -> SplitPaths {
         let pb = PathBuf::from(&p);
         if pb.is_dir() {
             let mut inside: Vec<PathBuf> = std::fs::read_dir(&pb)
-                .map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|x| x.is_file() && paths::is_media_ext(x)).collect())
+                .map(|rd| {
+                    rd.filter_map(|e| e.ok())
+                        .map(|e| e.path())
+                        .filter(|x| x.is_file() && paths::is_media_ext(x))
+                        .collect()
+                })
                 .unwrap_or_default();
             inside.sort_by(|a, b| {
-                paths::natural_cmp(&a.file_name().unwrap_or_default().to_string_lossy(), &b.file_name().unwrap_or_default().to_string_lossy())
+                paths::natural_cmp(
+                    &a.file_name().unwrap_or_default().to_string_lossy(),
+                    &b.file_name().unwrap_or_default().to_string_lossy(),
+                )
             });
-            media.extend(inside.into_iter().map(|x| paths::strip_verbatim(&x.to_string_lossy())));
+            media.extend(
+                inside
+                    .into_iter()
+                    .map(|x| paths::strip_verbatim(&x.to_string_lossy())),
+            );
         } else if pb.is_file() {
             let s = paths::strip_verbatim(&pb.to_string_lossy());
             if paths::is_subtitle_ext(&pb) {
@@ -233,7 +283,10 @@ fn split_paths(inputs: Vec<String>) -> SplitPaths {
 
 #[tauri::command]
 fn sibling_playlist(path: String) -> Vec<String> {
-    paths::sibling_playlist(Path::new(&path)).into_iter().map(|p| paths::strip_verbatim(&p.to_string_lossy())).collect()
+    paths::sibling_playlist(Path::new(&path))
+        .into_iter()
+        .map(|p| paths::strip_verbatim(&p.to_string_lossy()))
+        .collect()
 }
 
 #[tauri::command]
@@ -269,9 +322,18 @@ fn history_recent(state: tauri::State<'_, AppState>, limit: Option<usize>) -> R<
 async fn history_refresh_missing(state: tauri::State<'_, AppState>) -> R<Vec<HistoryEntry>> {
     // Existence checks can hit sleeping drives / network shares: run them without holding the DB lock.
     let entries = ui(state.db().history_recent(50))?;
-    let flags: Vec<(String, bool)> = entries.iter().map(|e| (e.path.clone(), Path::new(&e.path).exists())).collect();
+    let flags: Vec<(String, bool)> = entries
+        .iter()
+        .map(|e| (e.path.clone(), Path::new(&e.path).exists()))
+        .collect();
     let db = state.db();
-    ui(db.history_refresh_missing(50, |p| flags.iter().find(|(x, _)| x == p).map(|(_, ok)| *ok).unwrap_or(true)))?;
+    ui(db.history_refresh_missing(50, |p| {
+        flags
+            .iter()
+            .find(|(x, _)| x == p)
+            .map(|(_, ok)| *ok)
+            .unwrap_or(true)
+    }))?;
     ui(db.history_recent(50))
 }
 
@@ -307,7 +369,10 @@ fn pinned_list(state: tauri::State<'_, AppState>) -> R<Vec<String>> {
 #[tauri::command]
 fn pinned_add(state: tauri::State<'_, AppState>, path: String) -> R<Vec<String>> {
     if !Path::new(&path).is_dir() {
-        return Err(UiError { code: "invalid", message: format!("{path} is not a folder") });
+        return Err(UiError {
+            code: "invalid",
+            message: format!("{path} is not a folder"),
+        });
     }
     let db = state.db();
     ui(db.pinned_add(&path))?;
@@ -323,7 +388,9 @@ fn pinned_remove(state: tauri::State<'_, AppState>, path: String) -> R<Vec<Strin
 
 #[tauri::command]
 fn cache_stats(state: tauri::State<'_, AppState>) -> CacheStats {
-    CacheStats { thumbs_bytes: thumbcache::dir_size(&state.dirs.thumbs) }
+    CacheStats {
+        thumbs_bytes: thumbcache::dir_size(&state.dirs.thumbs),
+    }
 }
 
 #[tauri::command]
@@ -334,7 +401,9 @@ fn cache_clear(state: tauri::State<'_, AppState>) -> R<u64> {
 // ------------------------------------------------------------------ window state
 
 fn restore_window(app: &tauri::AppHandle, db: &Database) {
-    let Some(w) = app.get_webview_window("main") else { return };
+    let Some(w) = app.get_webview_window("main") else {
+        return;
+    };
     if let Ok(Some(raw)) = db.kv_get("window") {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
             let g = |k: &str| v.get(k).and_then(|x| x.as_i64());
@@ -348,7 +417,10 @@ fn restore_window(app: &tauri::AppHandle, db: &Database) {
                 let on_screen = w.available_monitors().map(|ms| {
                     ms.iter().any(|m| {
                         let (p, s) = (m.position(), m.size());
-                        x >= p.x as i64 - 50 && x < p.x as i64 + s.width as i64 - 100 && y >= p.y as i64 - 50 && y < p.y as i64 + s.height as i64 - 100
+                        x >= p.x as i64 - 50
+                            && x < p.x as i64 + s.width as i64 - 100
+                            && y >= p.y as i64 - 50
+                            && y < p.y as i64 + s.height as i64 - 100
                     })
                 });
                 if on_screen.unwrap_or(false) {
@@ -368,10 +440,17 @@ fn save_window(w: &tauri::Window, db: &Database) {
         return;
     }
     let maximized = w.is_maximized().unwrap_or(false);
-    let (Ok(size), Ok(pos)) = (w.outer_size(), w.outer_position()) else { return };
+    let (Ok(size), Ok(pos)) = (w.outer_size(), w.outer_position()) else {
+        return;
+    };
     // Keep the previous restored size when closing while maximized.
     let v = if maximized {
-        let prev = db.kv_get("window").ok().flatten().and_then(|r| serde_json::from_str::<serde_json::Value>(&r).ok()).unwrap_or_default();
+        let prev = db
+            .kv_get("window")
+            .ok()
+            .flatten()
+            .and_then(|r| serde_json::from_str::<serde_json::Value>(&r).ok())
+            .unwrap_or_default();
         let mut p = prev;
         p["max"] = true.into();
         p
@@ -389,9 +468,14 @@ fn open_database(path: &Path) -> Database {
         Ok(d) => d,
         Err(e) => {
             eprintln!("nova: database problem ({e}); moving it aside");
-            let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
             let _ = std::fs::rename(path, path.with_extension(format!("corrupt-{stamp}")));
-            Database::open(path).or_else(|_| Database::open_in_memory()).expect("in-memory SQLite must open")
+            Database::open(path)
+                .or_else(|_| Database::open_in_memory())
+                .expect("in-memory SQLite must open")
         }
     }
 }
@@ -410,7 +494,10 @@ fn dirs_with(base: &[PathBuf], subs: &[&str]) -> Vec<PathBuf> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            let files: Vec<String> = paths::media_args(argv.into_iter().skip(1)).iter().map(|p| paths::strip_verbatim(&p.to_string_lossy())).collect();
+            let files: Vec<String> = paths::media_args(argv.into_iter().skip(1))
+                .iter()
+                .map(|p| paths::strip_verbatim(&p.to_string_lossy()))
+                .collect();
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
@@ -422,20 +509,39 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let data = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("NovaVideo"));
-            let local = app.path().app_local_data_dir().unwrap_or_else(|_| data.clone());
+            let data = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("NovaVideo"));
+            let local = app
+                .path()
+                .app_local_data_dir()
+                .unwrap_or_else(|_| data.clone());
             std::fs::create_dir_all(&data).ok();
             std::fs::create_dir_all(&local).ok();
             let db = open_database(&data.join("nova.db"));
             restore_window(app.handle(), &db);
 
-            let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|x| x.to_path_buf())).unwrap_or_default();
-            let res_dir = app.path().resource_dir().unwrap_or_else(|_| exe_dir.clone());
+            let exe_dir = std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(|x| x.to_path_buf()))
+                .unwrap_or_default();
+            let res_dir = app
+                .path()
+                .resource_dir()
+                .unwrap_or_else(|_| exe_dir.clone());
             let bases = vec![exe_dir, res_dir];
             let lib_dirs = dirs_with(&bases, &["lib"]);
             let tool_dirs = dirs_with(&bases, &["bin"]);
-            let tools = Tools { ffmpeg: ffmpeg::find_tool("ffmpeg", &tool_dirs), ffprobe: ffmpeg::find_tool("ffprobe", &tool_dirs) };
-            let shots = app.path().picture_dir().map(|p| p.join("Nova Video")).unwrap_or_else(|_| data.join("screenshots"));
+            let tools = Tools {
+                ffmpeg: ffmpeg::find_tool("ffmpeg", &tool_dirs),
+                ffprobe: ffmpeg::find_tool("ffprobe", &tool_dirs),
+            };
+            let shots = app
+                .path()
+                .picture_dir()
+                .map(|p| p.join("Nova Video"))
+                .unwrap_or_else(|_| data.join("screenshots"));
 
             let system = Arc::new(OnceLock::new());
             // Hardware detection runs off the main thread; player_init waits on it only if it isn't done yet.
@@ -444,14 +550,21 @@ pub fn run() {
                 let _ = sys2.get_or_init(nova_platform::sysinfo::collect);
             });
 
-            let pending: Vec<String> = paths::media_args(std::env::args().skip(1)).iter().map(|p| paths::strip_verbatim(&p.to_string_lossy())).collect();
+            let pending: Vec<String> = paths::media_args(std::env::args().skip(1))
+                .iter()
+                .map(|p| paths::strip_verbatim(&p.to_string_lossy()))
+                .collect();
             app.manage(AppState {
                 db: Arc::new(Mutex::new(db)),
                 player: Mutex::new(None),
                 surface: Mutex::new(None),
                 system,
                 tools,
-                dirs: Dirs { thumbs: local.join("thumbs"), shots, shaders: local.join("shaders") },
+                dirs: Dirs {
+                    thumbs: local.join("thumbs"),
+                    shots,
+                    shaders: local.join("shaders"),
+                },
                 pending: Mutex::new(pending),
                 lib_dirs,
             });
@@ -469,7 +582,11 @@ pub fn run() {
                     p.shutdown();
                 }
                 let db = state.db();
-                if db.settings_load().map(|s| s.remember_window).unwrap_or(true) {
+                if db
+                    .settings_load()
+                    .map(|s| s.remember_window)
+                    .unwrap_or(true)
+                {
                     save_window(window, &db);
                 }
             }

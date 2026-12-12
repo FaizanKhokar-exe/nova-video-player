@@ -78,7 +78,9 @@ pub fn candidate_library_names() -> &'static [&'static str] {
 
 macro_rules! sym {
     ($lib:expr, $name:literal) => {
-        *$lib.get($name).map_err(|e| format!("missing symbol {}: {e}", String::from_utf8_lossy($name)))?
+        *$lib
+            .get($name)
+            .map_err(|e| format!("missing symbol {}: {e}", String::from_utf8_lossy($name)))?
     };
 }
 
@@ -103,7 +105,10 @@ impl MpvLib {
                 Err(e) => tried.push(format!("{n}: {e}")),
             }
         }
-        Err(format!("libmpv could not be loaded. Tried:\n{}", tried.join("\n")))
+        Err(format!(
+            "libmpv could not be loaded. Tried:\n{}",
+            tried.join("\n")
+        ))
     }
 
     pub fn load_path(path: &str) -> Result<MpvLib, String> {

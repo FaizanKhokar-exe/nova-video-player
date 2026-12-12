@@ -22,7 +22,11 @@ impl Database {
     pub fn prefs_get(&self, path: &str) -> Result<Option<FilePrefs>> {
         let raw: Option<String> = self
             .conn
-            .query_row("SELECT json FROM file_prefs WHERE path=?1", params![path], |r| r.get(0))
+            .query_row(
+                "SELECT json FROM file_prefs WHERE path=?1",
+                params![path],
+                |r| r.get(0),
+            )
             .optional()?;
         Ok(raw.and_then(|s| serde_json::from_str(&s).ok()))
     }
@@ -36,7 +40,8 @@ impl Database {
     }
 
     pub fn prefs_delete(&self, path: &str) -> Result<()> {
-        self.conn.execute("DELETE FROM file_prefs WHERE path=?1", params![path])?;
+        self.conn
+            .execute("DELETE FROM file_prefs WHERE path=?1", params![path])?;
         Ok(())
     }
 }
@@ -51,18 +56,29 @@ pub struct TrackLite {
 }
 
 /// Choose an audio track: remembered id > preferred language order > container default > first.
-pub fn pick_audio(tracks: &[TrackLite], remembered: Option<i64>, preferred_langs: &[String]) -> Option<i64> {
+pub fn pick_audio(
+    tracks: &[TrackLite],
+    remembered: Option<i64>,
+    preferred_langs: &[String],
+) -> Option<i64> {
     if let Some(id) = remembered {
         if tracks.iter().any(|t| t.id == id) {
             return Some(id);
         }
     }
     for lang in preferred_langs {
-        if let Some(t) = tracks.iter().find(|t| lang_matches(t.lang.as_deref(), lang)) {
+        if let Some(t) = tracks
+            .iter()
+            .find(|t| lang_matches(t.lang.as_deref(), lang))
+        {
             return Some(t.id);
         }
     }
-    tracks.iter().find(|t| t.default).or_else(|| tracks.first()).map(|t| t.id)
+    tracks
+        .iter()
+        .find(|t| t.default)
+        .or_else(|| tracks.first())
+        .map(|t| t.id)
 }
 
 /// Choose a subtitle track. Returns Some(0) for "off". Forced subtitles in the preferred language win even when
@@ -79,13 +95,19 @@ pub fn pick_subtitle(
         }
     }
     for lang in preferred_langs {
-        if let Some(t) = tracks.iter().find(|t| t.forced && lang_matches(t.lang.as_deref(), lang)) {
+        if let Some(t) = tracks
+            .iter()
+            .find(|t| t.forced && lang_matches(t.lang.as_deref(), lang))
+        {
             return t.id;
         }
     }
     if subtitles_by_default {
         for lang in preferred_langs {
-            if let Some(t) = tracks.iter().find(|t| lang_matches(t.lang.as_deref(), lang)) {
+            if let Some(t) = tracks
+                .iter()
+                .find(|t| lang_matches(t.lang.as_deref(), lang))
+            {
                 return t.id;
             }
         }
@@ -131,14 +153,24 @@ mod tests {
     use super::*;
 
     fn t(id: i64, lang: &str, default: bool, forced: bool) -> TrackLite {
-        TrackLite { id, lang: Some(lang.into()), title: None, default, forced }
+        TrackLite {
+            id,
+            lang: Some(lang.into()),
+            title: None,
+            default,
+            forced,
+        }
     }
 
     #[test]
     fn prefs_roundtrip() {
         let d = Database::open_in_memory().unwrap();
         assert!(d.prefs_get("x").unwrap().is_none());
-        let p = FilePrefs { audio_track: Some(2), sub_delay_s: -1.5, ..Default::default() };
+        let p = FilePrefs {
+            audio_track: Some(2),
+            sub_delay_s: -1.5,
+            ..Default::default()
+        };
         d.prefs_set("x", &p).unwrap();
         assert_eq!(d.prefs_get("x").unwrap().unwrap(), p);
     }
@@ -148,17 +180,29 @@ mod tests {
         let tr = [t(1, "jpn", true, false), t(2, "eng", false, false)];
         assert_eq!(pick_audio(&tr, None, &["en".into()]), Some(2));
         assert_eq!(pick_audio(&tr, Some(1), &["en".into()]), Some(1));
-        assert_eq!(pick_audio(&tr, Some(9), &["fr".into()]), Some(1), "falls to container default");
+        assert_eq!(
+            pick_audio(&tr, Some(9), &["fr".into()]),
+            Some(1),
+            "falls to container default"
+        );
         assert_eq!(pick_audio(&[], None, &[]), None);
     }
 
     #[test]
     fn subtitle_rules() {
         let tr = [t(1, "eng", false, false), t(2, "eng", false, true)];
-        assert_eq!(pick_subtitle(&tr, None, &["eng".into()], false), 2, "forced wins");
+        assert_eq!(
+            pick_subtitle(&tr, None, &["eng".into()], false),
+            2,
+            "forced wins"
+        );
         assert_eq!(pick_subtitle(&tr[..1], None, &["eng".into()], false), 0);
         assert_eq!(pick_subtitle(&tr[..1], None, &["eng".into()], true), 1);
-        assert_eq!(pick_subtitle(&tr, Some(0), &["eng".into()], true), 0, "explicit off is remembered");
+        assert_eq!(
+            pick_subtitle(&tr, Some(0), &["eng".into()], true),
+            0,
+            "explicit off is remembered"
+        );
     }
 
     #[test]

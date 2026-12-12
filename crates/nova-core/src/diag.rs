@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Sample {
     pub t_s: f64,
-    pub frames: u64,   // frames presented so far (estimated-frame-number)
-    pub vo_drops: u64, // frame-drop-count
+    pub frames: u64,    // frames presented so far (estimated-frame-number)
+    pub vo_drops: u64,  // frame-drop-count
     pub dec_drops: u64, // decoder-frame-drop-count
     pub avsync_s: Option<f64>,
 }
@@ -126,7 +126,9 @@ pub fn analyze(i: &DiagInput) -> Verdict {
             findings.push(Finding {
                 code: "filters_active".into(),
                 message: "Video filters/shaders are active and add rendering cost.".into(),
-                action: Some(Action::DisableFilters { label: "Turn off video filters".into() }),
+                action: Some(Action::DisableFilters {
+                    label: "Turn off video filters".into(),
+                }),
             });
         }
         if i.speed > 1.01 {
@@ -157,12 +159,19 @@ pub fn analyze(i: &DiagInput) -> Verdict {
         }
     }
 
-    Verdict { level, drop_rate, window_s, findings }
+    Verdict {
+        level,
+        drop_rate,
+        window_s,
+        findings,
+    }
 }
 
 /// (drop_rate, window_seconds, decoder_share_of_drops) over the trailing ~10 s of samples.
 fn window_stats(samples: &[Sample]) -> (f64, f64, f64) {
-    let Some(last) = samples.last() else { return (0.0, 0.0, 0.0) };
+    let Some(last) = samples.last() else {
+        return (0.0, 0.0, 0.0);
+    };
     // Use the oldest sample within 10 s of the newest. Counters reset when a new file starts, so stop at a decrease.
     let mut first = last;
     for s in samples.iter().rev() {
@@ -183,7 +192,15 @@ fn window_stats(samples: &[Sample]) -> (f64, f64, f64) {
     if total == 0 {
         return (0.0, window, 0.0);
     }
-    (drops as f64 / total as f64, window, if drops == 0 { 0.0 } else { dec as f64 / drops as f64 })
+    (
+        drops as f64 / total as f64,
+        window,
+        if drops == 0 {
+            0.0
+        } else {
+            dec as f64 / drops as f64
+        },
+    )
 }
 
 #[cfg(test)]
@@ -239,7 +256,10 @@ mod tests {
         let v = analyze(&i);
         assert_eq!(v.level, Level::Struggling);
         assert!(v.findings.iter().any(|f| f.code == "decoder_bound"));
-        assert!(!v.findings.iter().any(|f| f.code == "hwdec_fell_back"), "expected software, so no fallback finding");
+        assert!(
+            !v.findings.iter().any(|f| f.code == "hwdec_fell_back"),
+            "expected software, so no fallback finding"
+        );
     }
 
     #[test]
@@ -256,8 +276,18 @@ mod tests {
         let s = samples(20, 4, 0, 10); // ~17% drops at the VO
         let v = analyze(&input(&s, Some("d3d11va")));
         assert_eq!(v.level, Level::Struggling);
-        let f = v.findings.iter().find(|f| f.code == "render_bound").unwrap();
-        assert!(matches!(f.action, Some(Action::UseProfile { profile: PerfProfile::Performance, .. })));
+        let f = v
+            .findings
+            .iter()
+            .find(|f| f.code == "render_bound")
+            .unwrap();
+        assert!(matches!(
+            f.action,
+            Some(Action::UseProfile {
+                profile: PerfProfile::Performance,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -278,7 +308,13 @@ mod tests {
     #[test]
     fn counter_reset_between_files_does_not_underflow() {
         let mut s = samples(24, 0, 0, 5);
-        s.extend((0..=5).map(|t| Sample { t_s: 6.0 + t as f64, frames: 24 * t, vo_drops: 0, dec_drops: 0, avsync_s: None }));
+        s.extend((0..=5).map(|t| Sample {
+            t_s: 6.0 + t as f64,
+            frames: 24 * t,
+            vo_drops: 0,
+            dec_drops: 0,
+            avsync_s: None,
+        }));
         let v = analyze(&input(&s, Some("d3d11va")));
         assert_eq!(v.level, Level::Ok);
     }
@@ -286,7 +322,12 @@ mod tests {
     #[test]
     fn eight_k_gets_honest_message() {
         let s = samples(5, 0, 10, 10);
-        let vs = VideoStream { codec: "hevc".into(), width: 7680, height: 4320, ..Default::default() };
+        let vs = VideoStream {
+            codec: "hevc".into(),
+            width: 7680,
+            height: 4320,
+            ..Default::default()
+        };
         let mut i = input(&s, Some("d3d11va"));
         i.video = Some(&vs);
         let v = analyze(&i);

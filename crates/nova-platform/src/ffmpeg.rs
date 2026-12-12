@@ -12,7 +12,11 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 pub fn exe_name(base: &str) -> String {
-    if cfg!(windows) { format!("{base}.exe") } else { base.to_string() }
+    if cfg!(windows) {
+        format!("{base}.exe")
+    } else {
+        base.to_string()
+    }
 }
 
 /// Look in each directory (and its `bin/` subfolder), then on PATH.
@@ -26,7 +30,9 @@ pub fn find_tool(base: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
         }
     }
     let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).map(|d| d.join(&name)).find(|p| p.is_file())
+    std::env::split_paths(&path)
+        .map(|d| d.join(&name))
+        .find(|p| p.is_file())
 }
 
 fn configure(cmd: &mut Command) {
@@ -49,7 +55,9 @@ pub struct Output {
 
 pub fn run(mut cmd: Command, timeout: Duration) -> Result<Output> {
     configure(&mut cmd);
-    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let mut child = cmd.spawn()?;
     let mut so = child.stdout.take().expect("piped");
     let mut se = child.stderr.take().expect("piped");
@@ -78,34 +86,81 @@ pub fn run(mut cmd: Command, timeout: Duration) -> Result<Output> {
     let stdout = t_out.join().unwrap_or_default();
     let stderr = String::from_utf8_lossy(&t_err.join().unwrap_or_default()).into_owned();
     match status {
-        Some(s) => Ok(Output { status_ok: s.success(), stdout, stderr }),
-        None => Err(NovaError::Invalid(format!("tool timed out after {}s", timeout.as_secs()))),
+        Some(s) => Ok(Output {
+            status_ok: s.success(),
+            stdout,
+            stderr,
+        }),
+        None => Err(NovaError::Invalid(format!(
+            "tool timed out after {}s",
+            timeout.as_secs()
+        ))),
     }
 }
 
 pub fn probe(ffprobe: &Path, file: &Path, timeout: Duration) -> Result<MediaInfo> {
     let mut c = Command::new(ffprobe);
-    c.args(["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters", "-i"]).arg(file);
+    c.args([
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "-show_chapters",
+        "-i",
+    ])
+    .arg(file);
     let out = run(c, timeout)?;
     if !out.status_ok {
-        return Err(NovaError::NotMedia(format!("ffprobe could not read the file: {}", out.stderr.lines().next().unwrap_or("unknown error"))));
+        return Err(NovaError::NotMedia(format!(
+            "ffprobe could not read the file: {}",
+            out.stderr.lines().next().unwrap_or("unknown error")
+        )));
     }
     from_ffprobe_json(&String::from_utf8_lossy(&out.stdout))
 }
 
 /// One JPEG frame at `at_s`, `width` px wide.
-pub fn thumbnail(ffmpeg: &Path, file: &Path, out: &Path, at_s: f64, width: u32, timeout: Duration) -> Result<()> {
+pub fn thumbnail(
+    ffmpeg: &Path,
+    file: &Path,
+    out: &Path,
+    at_s: f64,
+    width: u32,
+    timeout: Duration,
+) -> Result<()> {
     if let Some(d) = out.parent() {
         std::fs::create_dir_all(d)?;
     }
     let mut c = Command::new(ffmpeg);
-    c.args(["-v", "error", "-y", "-ss", &format!("{:.3}", at_s.max(0.0)), "-i"])
-        .arg(file)
-        .args(["-frames:v", "1", "-an", "-sn", "-dn", "-vf", &format!("scale={}:-2", width.clamp(32, 1920)), "-q:v", "4"])
-        .arg(out);
+    c.args([
+        "-v",
+        "error",
+        "-y",
+        "-ss",
+        &format!("{:.3}", at_s.max(0.0)),
+        "-i",
+    ])
+    .arg(file)
+    .args([
+        "-frames:v",
+        "1",
+        "-an",
+        "-sn",
+        "-dn",
+        "-vf",
+        &format!("scale={}:-2", width.clamp(32, 1920)),
+        "-q:v",
+        "4",
+    ])
+    .arg(out);
     let o = run(c, timeout)?;
     if !o.status_ok || !out.is_file() {
-        return Err(NovaError::Invalid(format!("thumbnail failed: {}", o.stderr.lines().last().unwrap_or(""))));
+        return Err(NovaError::Invalid(format!(
+            "thumbnail failed: {}",
+            o.stderr.lines().last().unwrap_or("")
+        )));
     }
     Ok(())
 }
@@ -136,21 +191,55 @@ pub fn sprite_meta(path: &Path, duration_s: f64, aspect: f64) -> Option<Sprite> 
         return None;
     }
     let (cols, rows, thumb_w, thumb_h, interval_s, count) = sprite_geometry(duration_s, aspect);
-    Some(Sprite { path: path.to_string_lossy().into_owned(), cols, rows, thumb_w, thumb_h, interval_s, count })
+    Some(Sprite {
+        path: path.to_string_lossy().into_owned(),
+        cols,
+        rows,
+        thumb_w,
+        thumb_h,
+        interval_s,
+        count,
+    })
 }
 
 /// A single tiled JPEG of evenly spaced frames, for hover previews on the timeline.
-pub fn sprite(ffmpeg: &Path, file: &Path, out: &Path, duration_s: f64, aspect: f64, timeout: Duration) -> Result<Sprite> {
+pub fn sprite(
+    ffmpeg: &Path,
+    file: &Path,
+    out: &Path,
+    duration_s: f64,
+    aspect: f64,
+    timeout: Duration,
+) -> Result<Sprite> {
     let (cols, rows, thumb_w, thumb_h, interval, _) = sprite_geometry(duration_s, aspect);
     if let Some(d) = out.parent() {
         std::fs::create_dir_all(d)?;
     }
     let vf = format!("fps=1/{interval:.3},scale={thumb_w}:{thumb_h},tile={cols}x{rows}");
     let mut c = Command::new(ffmpeg);
-    c.args(["-v", "error", "-y", "-i"]).arg(file).args(["-an", "-sn", "-dn", "-threads", "2", "-vf", &vf, "-frames:v", "1", "-q:v", "6"]).arg(out);
+    c.args(["-v", "error", "-y", "-i"])
+        .arg(file)
+        .args([
+            "-an",
+            "-sn",
+            "-dn",
+            "-threads",
+            "2",
+            "-vf",
+            &vf,
+            "-frames:v",
+            "1",
+            "-q:v",
+            "6",
+        ])
+        .arg(out);
     let o = run(c, timeout)?;
     if !o.status_ok || !out.is_file() {
-        return Err(NovaError::Invalid(format!("sprite failed: {}", o.stderr.lines().last().unwrap_or(""))));
+        return Err(NovaError::Invalid(format!(
+            "sprite failed: {}",
+            o.stderr.lines().last().unwrap_or("")
+        )));
     }
-    sprite_meta(out, duration_s, aspect).ok_or_else(|| NovaError::Invalid("sprite missing after generation".into()))
+    sprite_meta(out, duration_s, aspect)
+        .ok_or_else(|| NovaError::Invalid("sprite missing after generation".into()))
 }

@@ -28,48 +28,93 @@ pub fn parse_powershell_json(json: &str, threads: u32) -> Option<SystemInfo> {
             Some(GpuInfo {
                 vendor: GpuVendor::detect(ven_from_pnp(pnp), &name),
                 // AdapterRAM is a 32-bit field: values at/over 4 GB are capped, so treat it as a lower bound.
-                dedicated_vram_mb: g.get("AdapterRAM").and_then(|r| r.as_u64()).map(|b| b / (1024 * 1024)),
-                driver_version: g.get("DriverVersion").and_then(|d| d.as_str()).map(String::from),
+                dedicated_vram_mb: g
+                    .get("AdapterRAM")
+                    .and_then(|r| r.as_u64())
+                    .map(|b| b / (1024 * 1024)),
+                driver_version: g
+                    .get("DriverVersion")
+                    .and_then(|d| d.as_str())
+                    .map(String::from),
                 name,
             })
         })
         .collect();
     Some(SystemInfo {
-        os: v.get("os").and_then(|x| x.as_str()).unwrap_or("Windows").trim().to_string(),
-        cpu_name: v.get("cpu").and_then(|x| x.as_str()).unwrap_or("Unknown CPU").trim().to_string(),
+        os: v
+            .get("os")
+            .and_then(|x| x.as_str())
+            .unwrap_or("Windows")
+            .trim()
+            .to_string(),
+        cpu_name: v
+            .get("cpu")
+            .and_then(|x| x.as_str())
+            .unwrap_or("Unknown CPU")
+            .trim()
+            .to_string(),
         cpu_threads: threads,
-        ram_mb: v.get("ram").and_then(|x| x.as_u64()).map(|b| b / (1024 * 1024)).unwrap_or(0),
+        ram_mb: v
+            .get("ram")
+            .and_then(|x| x.as_u64())
+            .map(|b| b / (1024 * 1024))
+            .unwrap_or(0),
         gpus,
     })
 }
 
 pub fn collect() -> SystemInfo {
-    let threads = std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1);
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get() as u32)
+        .unwrap_or(1);
     #[cfg(windows)]
     {
         let mut c = std::process::Command::new("powershell");
         c.args(["-NoProfile", "-NonInteractive", "-Command", PS_SCRIPT]);
         if let Ok(o) = crate::ffmpeg::run(c, std::time::Duration::from_secs(8)) {
             if o.status_ok {
-                if let Some(s) = parse_powershell_json(&String::from_utf8_lossy(&o.stdout), threads) {
+                if let Some(s) = parse_powershell_json(&String::from_utf8_lossy(&o.stdout), threads)
+                {
                     return s;
                 }
             }
         }
-        SystemInfo { os: "Windows".into(), cpu_name: std::env::var("PROCESSOR_IDENTIFIER").unwrap_or_default(), cpu_threads: threads, ram_mb: 0, gpus: vec![] }
+        SystemInfo {
+            os: "Windows".into(),
+            cpu_name: std::env::var("PROCESSOR_IDENTIFIER").unwrap_or_default(),
+            cpu_threads: threads,
+            ram_mb: 0,
+            gpus: vec![],
+        }
     }
     #[cfg(not(windows))]
     {
         let cpu = std::fs::read_to_string("/proc/cpuinfo")
             .ok()
-            .and_then(|s| s.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split(':').nth(1)).map(|x| x.trim().to_string()))
+            .and_then(|s| {
+                s.lines()
+                    .find(|l| l.starts_with("model name"))
+                    .and_then(|l| l.split(':').nth(1))
+                    .map(|x| x.trim().to_string())
+            })
             .unwrap_or_else(|| "Unknown CPU".into());
         let ram_mb = std::fs::read_to_string("/proc/meminfo")
             .ok()
-            .and_then(|s| s.lines().find(|l| l.starts_with("MemTotal")).and_then(|l| l.split_whitespace().nth(1)).and_then(|k| k.parse::<u64>().ok()))
+            .and_then(|s| {
+                s.lines()
+                    .find(|l| l.starts_with("MemTotal"))
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .and_then(|k| k.parse::<u64>().ok())
+            })
             .map(|kb| kb / 1024)
             .unwrap_or(0);
-        SystemInfo { os: std::env::consts::OS.into(), cpu_name: cpu, cpu_threads: threads, ram_mb, gpus: vec![] }
+        SystemInfo {
+            os: std::env::consts::OS.into(),
+            cpu_name: cpu,
+            cpu_threads: threads,
+            ram_mb,
+            gpus: vec![],
+        }
     }
 }
 
@@ -93,7 +138,10 @@ mod tests {
     #[test]
     fn single_gpu_object_and_garbage() {
         let j = r#"{"cpu":"x","gpus":{"Name":"AMD Radeon(TM) Graphics","PNPDeviceID":"PCI\\VEN_1002&DEV_1"}}"#;
-        assert_eq!(parse_powershell_json(j, 4).unwrap().gpus[0].vendor, GpuVendor::Amd);
+        assert_eq!(
+            parse_powershell_json(j, 4).unwrap().gpus[0].vendor,
+            GpuVendor::Amd
+        );
         assert!(parse_powershell_json("not json", 4).is_none());
     }
 

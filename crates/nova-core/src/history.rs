@@ -67,13 +67,21 @@ pub struct PositionSaver {
 
 impl PositionSaver {
     pub fn new() -> Self {
-        Self { last_write_at: None, last_pos: 0.0, min_interval_s: 5.0, min_delta_s: 2.0 }
+        Self {
+            last_write_at: None,
+            last_pos: 0.0,
+            min_interval_s: 5.0,
+            min_delta_s: 2.0,
+        }
     }
     /// `now` is any monotonic clock in seconds. `force` is for pause/stop/close.
     pub fn should_write(&mut self, now: f64, position: f64, force: bool) -> bool {
         let due = match self.last_write_at {
             None => true,
-            Some(t) => now - t >= self.min_interval_s && (position - self.last_pos).abs() >= self.min_delta_s,
+            Some(t) => {
+                now - t >= self.min_interval_s
+                    && (position - self.last_pos).abs() >= self.min_delta_s
+            }
         };
         if due || (force && (position - self.last_pos).abs() > 0.5) {
             self.last_write_at = Some(now);
@@ -97,7 +105,13 @@ impl Default for PositionSaver {
 
 impl Database {
     /// Called when a file starts playing. Keeps the stored position (for resume).
-    pub fn history_record_open(&self, path: &str, name: &str, duration_s: Option<f64>, now: i64) -> Result<()> {
+    pub fn history_record_open(
+        &self,
+        path: &str,
+        name: &str,
+        duration_s: Option<f64>,
+        now: i64,
+    ) -> Result<()> {
         self.conn.execute(
             "INSERT INTO history(path,name,duration_s,last_played) VALUES(?1,?2,?3,?4)
              ON CONFLICT(path) DO UPDATE SET
@@ -111,7 +125,12 @@ impl Database {
         Ok(())
     }
 
-    pub fn history_save_position(&self, path: &str, position_s: f64, duration_s: Option<f64>) -> Result<()> {
+    pub fn history_save_position(
+        &self,
+        path: &str,
+        position_s: f64,
+        duration_s: Option<f64>,
+    ) -> Result<()> {
         self.conn.execute(
             "UPDATE history SET position_s=?2, duration_s=COALESCE(?3,duration_s) WHERE path=?1",
             params![path, position_s.max(0.0), duration_s],
@@ -120,25 +139,37 @@ impl Database {
     }
 
     pub fn history_set_thumb(&self, path: &str, thumb: Option<&str>) -> Result<()> {
-        self.conn.execute("UPDATE history SET thumb_path=?2 WHERE path=?1", params![path, thumb])?;
+        self.conn.execute(
+            "UPDATE history SET thumb_path=?2 WHERE path=?1",
+            params![path, thumb],
+        )?;
         Ok(())
     }
 
     pub fn history_get(&self, path: &str) -> Result<Option<HistoryEntry>> {
         Ok(self
             .conn
-            .query_row("SELECT * FROM history WHERE path=?1", params![path], HistoryEntry::from_row)
+            .query_row(
+                "SELECT * FROM history WHERE path=?1",
+                params![path],
+                HistoryEntry::from_row,
+            )
             .optional()?)
     }
 
     pub fn history_recent(&self, limit: usize) -> Result<Vec<HistoryEntry>> {
-        let mut st = self.conn.prepare("SELECT * FROM history ORDER BY last_played DESC LIMIT ?1")?;
+        let mut st = self
+            .conn
+            .prepare("SELECT * FROM history ORDER BY last_played DESC LIMIT ?1")?;
         let rows = st.query_map(params![limit as i64], HistoryEntry::from_row)?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
     pub fn history_remove(&self, path: &str) -> Result<bool> {
-        Ok(self.conn.execute("DELETE FROM history WHERE path=?1", params![path])? > 0)
+        Ok(self
+            .conn
+            .execute("DELETE FROM history WHERE path=?1", params![path])?
+            > 0)
     }
 
     pub fn history_clear(&self) -> Result<usize> {
@@ -147,13 +178,20 @@ impl Database {
 
     /// Re-checks the newest `limit` entries with the supplied existence test and flags moved/deleted files.
     /// Returns the number whose flag changed. The check is injected so it can be tested and run off-thread.
-    pub fn history_refresh_missing(&self, limit: usize, exists: impl Fn(&str) -> bool) -> Result<usize> {
+    pub fn history_refresh_missing(
+        &self,
+        limit: usize,
+        exists: impl Fn(&str) -> bool,
+    ) -> Result<usize> {
         let entries = self.history_recent(limit)?;
         let mut changed = 0;
         for e in entries {
             let missing = !exists(&e.path);
             if missing != e.missing {
-                self.conn.execute("UPDATE history SET missing=?2 WHERE path=?1", params![e.path, missing as i64])?;
+                self.conn.execute(
+                    "UPDATE history SET missing=?2 WHERE path=?1",
+                    params![e.path, missing as i64],
+                )?;
                 changed += 1;
             }
         }
@@ -169,7 +207,9 @@ impl Database {
     }
 
     pub fn pinned_list(&self) -> Result<Vec<String>> {
-        let mut st = self.conn.prepare("SELECT path FROM pinned_folders ORDER BY position, path")?;
+        let mut st = self
+            .conn
+            .prepare("SELECT path FROM pinned_folders ORDER BY position, path")?;
         let rows = st.query_map([], |r| r.get::<_, String>(0))?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
@@ -181,7 +221,8 @@ impl Database {
         Ok(())
     }
     pub fn pinned_remove(&self, path: &str) -> Result<()> {
-        self.conn.execute("DELETE FROM pinned_folders WHERE path=?1", params![path])?;
+        self.conn
+            .execute("DELETE FROM pinned_folders WHERE path=?1", params![path])?;
         Ok(())
     }
 }
@@ -201,21 +242,39 @@ mod tests {
         d.history_record_open("b.mp4", "b", None, 2).unwrap();
         d.history_record_open("a.mp4", "a", None, 3).unwrap();
         let r = d.history_recent(10).unwrap();
-        assert_eq!(r.iter().map(|e| e.path.as_str()).collect::<Vec<_>>(), ["a.mp4", "b.mp4"]);
+        assert_eq!(
+            r.iter().map(|e| e.path.as_str()).collect::<Vec<_>>(),
+            ["a.mp4", "b.mp4"]
+        );
         assert_eq!(r[0].play_count, 2);
-        assert_eq!(r[0].duration_s, Some(100.0), "duration kept when later open has none");
+        assert_eq!(
+            r[0].duration_s,
+            Some(100.0),
+            "duration kept when later open has none"
+        );
     }
 
     #[test]
     fn position_roundtrip_and_resume_rules() {
         let d = db();
-        d.history_record_open("a.mp4", "a", Some(1000.0), 1).unwrap();
+        d.history_record_open("a.mp4", "a", Some(1000.0), 1)
+            .unwrap();
         d.history_save_position("a.mp4", 300.0, None).unwrap();
-        assert_eq!(d.history_get("a.mp4").unwrap().unwrap().resume_position(), Some(300.0));
+        assert_eq!(
+            d.history_get("a.mp4").unwrap().unwrap().resume_position(),
+            Some(300.0)
+        );
         d.history_save_position("a.mp4", 3.0, None).unwrap();
-        assert_eq!(d.history_get("a.mp4").unwrap().unwrap().resume_position(), None);
+        assert_eq!(
+            d.history_get("a.mp4").unwrap().unwrap().resume_position(),
+            None
+        );
         d.history_save_position("a.mp4", 980.0, None).unwrap();
-        assert_eq!(d.history_get("a.mp4").unwrap().unwrap().resume_position(), None, "near the end starts over");
+        assert_eq!(
+            d.history_get("a.mp4").unwrap().unwrap().resume_position(),
+            None,
+            "near the end starts over"
+        );
     }
 
     #[test]
@@ -231,7 +290,8 @@ mod tests {
     fn remove_clear_trim() {
         let d = db();
         for i in 0..10 {
-            d.history_record_open(&format!("{i}.mp4"), "x", None, i).unwrap();
+            d.history_record_open(&format!("{i}.mp4"), "x", None, i)
+                .unwrap();
         }
         assert_eq!(d.history_trim(3).unwrap(), 7);
         assert!(d.history_remove("9.mp4").unwrap());
@@ -245,11 +305,21 @@ mod tests {
         let d = db();
         d.history_record_open("gone.mp4", "g", None, 1).unwrap();
         d.history_record_open("here.mp4", "h", None, 2).unwrap();
-        assert_eq!(d.history_refresh_missing(10, |p| p == "here.mp4").unwrap(), 1);
+        assert_eq!(
+            d.history_refresh_missing(10, |p| p == "here.mp4").unwrap(),
+            1
+        );
         assert!(d.history_get("gone.mp4").unwrap().unwrap().missing);
-        assert_eq!(d.history_refresh_missing(10, |p| p == "here.mp4").unwrap(), 0, "no churn on rerun");
+        assert_eq!(
+            d.history_refresh_missing(10, |p| p == "here.mp4").unwrap(),
+            0,
+            "no churn on rerun"
+        );
         d.history_record_open("gone.mp4", "g", None, 5).unwrap();
-        assert!(!d.history_get("gone.mp4").unwrap().unwrap().missing, "reopening clears flag");
+        assert!(
+            !d.history_get("gone.mp4").unwrap().unwrap().missing,
+            "reopening clears flag"
+        );
     }
 
     #[test]
@@ -267,7 +337,10 @@ mod tests {
         assert!(!s.should_write(1.0, 11.0, false));
         assert!(!s.should_write(4.9, 14.9, false));
         assert!(s.should_write(5.0, 15.0, false));
-        assert!(!s.should_write(6.0, 15.0, true), "forced but unchanged => skip");
+        assert!(
+            !s.should_write(6.0, 15.0, true),
+            "forced but unchanged => skip"
+        );
         assert!(s.should_write(6.0, 17.0, true), "forced and moved => write");
     }
 

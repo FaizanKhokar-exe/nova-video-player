@@ -66,7 +66,10 @@ impl MediaInfo {
 }
 
 fn s(v: &Value, k: &str) -> Option<String> {
-    v.get(k).and_then(|x| x.as_str()).map(|x| x.to_string()).filter(|x| !x.is_empty())
+    v.get(k)
+        .and_then(|x| x.as_str())
+        .map(|x| x.to_string())
+        .filter(|x| !x.is_empty())
 }
 fn num_str<T: std::str::FromStr>(v: &Value, k: &str) -> Option<T> {
     match v.get(k)? {
@@ -78,11 +81,18 @@ fn num_str<T: std::str::FromStr>(v: &Value, k: &str) -> Option<T> {
 fn tag(v: &Value, k: &str) -> Option<String> {
     v.get("tags").and_then(|t| {
         // ffprobe tag keys vary in case (e.g. "LANGUAGE" from some muxers).
-        t.as_object()?.iter().find(|(key, _)| key.eq_ignore_ascii_case(k)).and_then(|(_, val)| val.as_str().map(String::from))
+        t.as_object()?
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(k))
+            .and_then(|(_, val)| val.as_str().map(String::from))
     })
 }
 fn disp(v: &Value, k: &str) -> bool {
-    v.get("disposition").and_then(|d| d.get(k)).and_then(|x| x.as_i64()).unwrap_or(0) != 0
+    v.get("disposition")
+        .and_then(|d| d.get(k))
+        .and_then(|x| x.as_i64())
+        .unwrap_or(0)
+        != 0
 }
 
 /// "24000/1001" -> 23.976...
@@ -119,19 +129,28 @@ pub fn bit_depth_from_pix_fmt(p: &str) -> u8 {
         .into_iter()
         .rev()
         .collect();
-    match digits.parse::<u8>() {
-        Ok(d @ (9 | 10 | 12 | 14 | 16)) => d,
-        _ => 8,
-    }
+    digits.parse::<u8>().unwrap_or(8)
 }
 
 pub fn chroma_from_pix_fmt(p: &str) -> Option<String> {
     let p = p.to_ascii_lowercase();
-    let c = if p.starts_with("yuv420") || p.starts_with("yuvj420") || p.starts_with("nv12") || p.starts_with("p01") {
+    let c = if p.starts_with("yuv420")
+        || p.starts_with("yuvj420")
+        || p.starts_with("nv12")
+        || p.starts_with("p01")
+    {
         "4:2:0"
-    } else if p.starts_with("yuv422") || p.starts_with("yuvj422") || p.starts_with("p21") || p.starts_with("nv16") {
+    } else if p.starts_with("yuv422")
+        || p.starts_with("yuvj422")
+        || p.starts_with("p21")
+        || p.starts_with("nv16")
+    {
         "4:2:2"
-    } else if p.starts_with("yuv444") || p.starts_with("yuvj444") || p.starts_with("gbr") || p.starts_with("rgb") {
+    } else if p.starts_with("yuv444")
+        || p.starts_with("yuvj444")
+        || p.starts_with("gbr")
+        || p.starts_with("rgb")
+    {
         "4:4:4"
     } else if p.starts_with("yuv411") {
         "4:1:1"
@@ -147,7 +166,10 @@ fn detect_hdr(stream: &Value, transfer: Option<&str>) -> Option<String> {
     let has_dovi = stream
         .get("side_data_list")
         .and_then(|l| l.as_array())
-        .map_or(false, |l| l.iter().any(|d| s(d, "side_data_type").map_or(false, |t| t.contains("DOVI"))));
+        .is_some_and(|l| {
+            l.iter()
+                .any(|d| s(d, "side_data_type").is_some_and(|t| t.contains("DOVI")))
+        });
     if has_dovi {
         return Some("Dolby Vision".into());
     }
@@ -160,17 +182,27 @@ fn detect_hdr(stream: &Value, transfer: Option<&str>) -> Option<String> {
 
 pub fn from_ffprobe_json(json: &str) -> Result<MediaInfo> {
     let root: Value = serde_json::from_str(json)?;
-    let fmt = root.get("format").ok_or_else(|| NovaError::Invalid("ffprobe output has no format section".into()))?;
+    let fmt = root
+        .get("format")
+        .ok_or_else(|| NovaError::Invalid("ffprobe output has no format section".into()))?;
     let mut info = MediaInfo {
         container: s(fmt, "format_name").unwrap_or_default(),
         container_long: s(fmt, "format_long_name"),
         duration_s: num_str::<f64>(fmt, "duration").filter(|d| d.is_finite() && *d > 0.0),
         size_bytes: num_str(fmt, "size"),
         bitrate: num_str(fmt, "bit_rate"),
-        chapters: root.get("chapters").and_then(|c| c.as_array()).map_or(0, |c| c.len()),
+        chapters: root
+            .get("chapters")
+            .and_then(|c| c.as_array())
+            .map_or(0, |c| c.len()),
         ..Default::default()
     };
-    for st in root.get("streams").and_then(|x| x.as_array()).into_iter().flatten() {
+    for st in root
+        .get("streams")
+        .and_then(|x| x.as_array())
+        .into_iter()
+        .flatten()
+    {
         let index = st.get("index").and_then(|i| i.as_i64()).unwrap_or(-1);
         let codec = s(st, "codec_name").unwrap_or_else(|| "unknown".into());
         match s(st, "codec_type").as_deref() {
@@ -201,7 +233,10 @@ pub fn from_ffprobe_json(json: &str) -> Result<MediaInfo> {
                     color_primaries: s(st, "color_primaries"),
                     color_transfer: transfer,
                     bitrate: num_str(st, "bit_rate"),
-                    interlaced: matches!(s(st, "field_order").as_deref(), Some("tt" | "bb" | "tb" | "bt")),
+                    interlaced: matches!(
+                        s(st, "field_order").as_deref(),
+                        Some("tt" | "bb" | "tb" | "bt")
+                    ),
                 });
             }
             Some("audio") => info.audio.push(AudioStream {
@@ -246,7 +281,13 @@ pub struct Track {
 
 impl Track {
     pub fn lite(&self) -> TrackLite {
-        TrackLite { id: self.id, lang: self.lang.clone(), title: self.title.clone(), default: self.default, forced: self.forced }
+        TrackLite {
+            id: self.id,
+            lang: self.lang.clone(),
+            title: self.title.clone(),
+            default: self.default,
+            forced: self.forced,
+        }
     }
     /// Label for menus: "English · AC3 5.1 · Commentary".
     pub fn label(&self) -> String {
@@ -272,16 +313,24 @@ impl Track {
 
 pub fn tracks_from_mpv(json: &str) -> Result<Vec<Track>> {
     let v: Value = serde_json::from_str(json)?;
-    let arr = v.as_array().ok_or_else(|| NovaError::Invalid("track-list is not an array".into()))?;
+    let arr = v
+        .as_array()
+        .ok_or_else(|| NovaError::Invalid("track-list is not an array".into()))?;
     Ok(arr
         .iter()
         .filter_map(|t| {
             let kind = s(t, "type")?;
             let id = t.get("id")?.as_i64()?;
             let detail = match kind.as_str() {
-                "video" => match (t.get("demux-w").and_then(|x| x.as_i64()), t.get("demux-h").and_then(|x| x.as_i64())) {
+                "video" => match (
+                    t.get("demux-w").and_then(|x| x.as_i64()),
+                    t.get("demux-h").and_then(|x| x.as_i64()),
+                ) {
                     (Some(w), Some(h)) => {
-                        let fps = t.get("demux-fps").and_then(|x| x.as_f64()).filter(|f| *f > 0.0);
+                        let fps = t
+                            .get("demux-fps")
+                            .and_then(|x| x.as_f64())
+                            .filter(|f| *f > 0.0);
                         Some(match fps {
                             Some(f) => format!("{w}×{h} · {} fps", trim_float(f)),
                             None => format!("{w}×{h}"),
@@ -290,8 +339,14 @@ pub fn tracks_from_mpv(json: &str) -> Result<Vec<Track>> {
                     _ => None,
                 },
                 "audio" => {
-                    let ch = t.get("demux-channel-count").and_then(|x| x.as_i64()).map(channel_label);
-                    let sr = t.get("demux-samplerate").and_then(|x| x.as_i64()).map(|r| format!("{} kHz", trim_float(r as f64 / 1000.0)));
+                    let ch = t
+                        .get("demux-channel-count")
+                        .and_then(|x| x.as_i64())
+                        .map(channel_label);
+                    let sr = t
+                        .get("demux-samplerate")
+                        .and_then(|x| x.as_i64())
+                        .map(|r| format!("{} kHz", trim_float(r as f64 / 1000.0)));
                     let codec = s(t, "codec").map(|c| c.to_uppercase());
                     let v: Vec<String> = [codec, ch, sr].into_iter().flatten().collect();
                     (!v.is_empty()).then(|| v.join(" "))
@@ -362,7 +417,11 @@ mod tests {
         assert_eq!(v.chroma.as_deref(), Some("4:2:0"));
         assert!(!v.interlaced);
         assert_eq!(m.audio.len(), 2);
-        assert_eq!(m.audio[1].lang.as_deref(), Some("jpn"), "case-insensitive tag keys");
+        assert_eq!(
+            m.audio[1].lang.as_deref(),
+            Some("jpn"),
+            "case-insensitive tag keys"
+        );
         assert!(m.subtitles[0].forced);
     }
 
@@ -370,7 +429,10 @@ mod tests {
     fn dolby_vision_detected() {
         let j = r#"{"format":{"format_name":"mov"},"streams":[{"index":0,"codec_type":"video","codec_name":"hevc","width":1920,"height":1080,
           "pix_fmt":"yuv420p10le","side_data_list":[{"side_data_type":"DOVI configuration record"}]}]}"#;
-        assert_eq!(from_ffprobe_json(j).unwrap().video[0].hdr.as_deref(), Some("Dolby Vision"));
+        assert_eq!(
+            from_ffprobe_json(j).unwrap().video[0].hdr.as_deref(),
+            Some("Dolby Vision")
+        );
     }
 
     #[test]

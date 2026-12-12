@@ -62,7 +62,7 @@ claim 8K works on a machine; we only measure dropped frames.
 
 ## 5. Licensing position (to be finalised in `docs/LICENSING.md`)
 
-- Nova Video source: **GPL-3.0-or-later**? Not required: we load libmpv dynamically, so Nova may be **MIT/Apache-2.0** *if* distributed with an **LGPL** libmpv build. If a GPL libmpv build is bundled, the combined distribution must satisfy GPL. **Decision: bundle only LGPL builds (`mpv-dev-lgpl`) and ship Nova under MPL-2.0 or MIT; LGPL DLL is replaceable.**
+- Nova Video source: **MIT**. libmpv is loaded dynamically at runtime (not linked), and only **LGPL** libmpv builds (`mpv-dev-lgpl`) are bundled, with the DLL kept replaceable next to the executable, which satisfies LGPL relinking expectations. A GPL libmpv build must never be bundled: that would make the combined distribution subject to the GPL.
 - FFmpeg sidecar: use an **LGPL** build (no `--enable-gpl`, no `--enable-nonfree`). Mind patents: HEVC/AAC decoders in LGPL FFmpeg are software decoders; hardware decode uses the OS/GPU driver's codecs.
 - Dolby Vision: libplacebo/mpv can tone-map the HDR10-compatible base layer of profile 8.1; full RPU processing is limited. No licensed Dolby components are bundled. Marked as "partial".
 - Tauri: MIT/Apache-2.0. React, Vite: MIT. rusqlite: MIT. SQLite: public domain.

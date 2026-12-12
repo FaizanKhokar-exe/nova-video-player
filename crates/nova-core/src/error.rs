@@ -38,6 +38,9 @@ impl From<&NovaError> for UiError {
             NovaError::PermissionDenied(_) => "permission_denied",
             NovaError::NotMedia(_) => "not_media",
         };
-        UiError { code, message: e.to_string() }
+        UiError {
+            code,
+            message: e.to_string(),
+        }
     }
 }

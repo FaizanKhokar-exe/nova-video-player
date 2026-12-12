@@ -4,7 +4,9 @@
 
 mod cmd;
 
-pub use cmd::{build_af, crop_rect, sharpen_shader, valid_aspect, valid_channels, PlayerCmd, EQ_FREQS};
+pub use cmd::{
+    build_af, crop_rect, sharpen_shader, valid_aspect, valid_channels, PlayerCmd, EQ_FREQS,
+};
 
 use crate::ffmpeg::{self, Sprite};
 use crate::mpv::{EndReason, Engine, Event, MpvError, MpvLib};
@@ -121,7 +123,10 @@ fn mp<T>(r: std::result::Result<T, MpvError>) -> Result<T> {
 }
 
 fn now_unix() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -130,13 +135,39 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Properties the UI follows. Pushed to the frontend as `player:prop`.
 const OBSERVED: &[&str] = &[
-    "time-pos", "duration", "pause", "volume", "mute", "speed", "eof-reached", "hwdec-current", "ab-loop-a", "ab-loop-b",
-    "paused-for-cache", "core-idle", "chapter-list", "sub-delay", "audio-delay", "idle-active", "seekable", "video-rotate",
+    "time-pos",
+    "duration",
+    "pause",
+    "volume",
+    "mute",
+    "speed",
+    "eof-reached",
+    "hwdec-current",
+    "ab-loop-a",
+    "ab-loop-b",
+    "paused-for-cache",
+    "core-idle",
+    "chapter-list",
+    "sub-delay",
+    "audio-delay",
+    "idle-active",
+    "seekable",
+    "video-rotate",
+    "brightness",
+    "contrast",
+    "saturation",
+    "gamma",
+    "hue",
 ];
 
 impl Player {
     /// Builds the engine (the only moment `wid` and other init-only options can be set) and starts the event thread.
-    pub fn start(lib: Arc<MpvLib>, cfg: PlayerConfig, shared: Shared, keepalive: Option<Box<dyn std::any::Any + Send>>) -> Result<Arc<Player>> {
+    pub fn start(
+        lib: Arc<MpvLib>,
+        cfg: PlayerConfig,
+        shared: Shared,
+        keepalive: Option<Box<dyn std::any::Any + Send>>,
+    ) -> Result<Arc<Player>> {
         let settings = lock(&shared.db).settings_load()?;
         let profile = PerfProfile::parse(&settings.perf_profile);
         let mut opts: Vec<(&str, String)> = vec![
@@ -250,7 +281,10 @@ impl Player {
         let _ = e.set_property("sub-shadow-offset", &format!("{:.1}", st.shadow));
         let _ = e.set_property("sub-pos", &st.position.to_string());
         let _ = e.set_property("sub-bold", if st.bold { "yes" } else { "no" });
-        let _ = e.set_property("sub-ass-override", if st.override_ass { "force" } else { "no" });
+        let _ = e.set_property(
+            "sub-ass-override",
+            if st.override_ass { "force" } else { "no" },
+        );
     }
 
     fn apply_profile(&self, p: PerfProfile) {
@@ -265,24 +299,49 @@ impl Player {
     pub fn open(&self, path: &str, start_s: Option<f64>, paused: bool) -> Result<OpenResult> {
         let p = paths::validate_media_path(Path::new(path))?;
         if let Ok(m) = std::fs::metadata(&p).and_then(|m| m.modified()) {
-            if m.elapsed().map(|d| d < Duration::from_secs(10)).unwrap_or(false) && paths::is_still_growing(&p, Duration::from_millis(250)) {
-                return Err(NovaError::NotMedia(format!("{} is still being copied or downloaded", p.display())));
+            if m.elapsed()
+                .map(|d| d < Duration::from_secs(10))
+                .unwrap_or(false)
+                && paths::is_still_growing(&p, Duration::from_millis(250))
+            {
+                return Err(NovaError::NotMedia(format!(
+                    "{} is still being copied or downloaded",
+                    p.display()
+                )));
             }
         }
         let path_s = paths::strip_verbatim(&p.to_string_lossy());
         let settings = self.db().settings_load()?;
 
         // Pre-play probe is optional: it improves the decoder plan but never blocks playback.
-        let info = self.shared.tools.ffprobe.as_ref().and_then(|ff| ffmpeg::probe(ff, &p, Duration::from_secs(10)).ok());
-        let unknown = VideoStream { codec: "unknown".into(), bit_depth: 8, ..Default::default() };
+        let info = self
+            .shared
+            .tools
+            .ffprobe
+            .as_ref()
+            .and_then(|ff| ffmpeg::probe(ff, &p, Duration::from_secs(10)).ok());
+        let unknown = VideoStream {
+            codec: "unknown".into(),
+            bit_depth: 8,
+            ..Default::default()
+        };
         let (profile, filters_active) = {
             let s = lock(&self.state);
             (s.profile, s.filters_active)
         };
         let plan = hwdec::plan(&PlanInput {
-            video: info.as_ref().and_then(|i| i.primary_video()).unwrap_or(&unknown),
+            video: info
+                .as_ref()
+                .and_then(|i| i.primary_video())
+                .unwrap_or(&unknown),
             gpu: self.shared.system.primary_gpu(),
-            platform: if cfg!(windows) { Platform::Windows } else if cfg!(target_os = "macos") { Platform::MacOs } else { Platform::Linux },
+            platform: if cfg!(windows) {
+                Platform::Windows
+            } else if cfg!(target_os = "macos") {
+                Platform::MacOs
+            } else {
+                Platform::Linux
+            },
             mode: &settings.hwdec_mode,
             needs_cpu_filters: filters_active,
             cpu_threads: self.shared.system.cpu_threads,
@@ -295,9 +354,18 @@ impl Player {
         let name = paths::display_name(&path_s);
         let (resume, per_file) = {
             let db = self.db();
-            let resume = if settings.resume_enabled { db.history_get(&path_s)?.and_then(|h| h.resume_position()) } else { None };
+            let resume = if settings.resume_enabled {
+                db.history_get(&path_s)?.and_then(|h| h.resume_position())
+            } else {
+                None
+            };
             if settings.history_enabled {
-                db.history_record_open(&path_s, &name, info.as_ref().and_then(|i| i.duration_s), now_unix())?;
+                db.history_record_open(
+                    &path_s,
+                    &name,
+                    info.as_ref().and_then(|i| i.duration_s),
+                    now_unix(),
+                )?;
                 let _ = db.history_trim(settings.history_limit as usize);
             }
             (resume, db.prefs_get(&path_s)?.unwrap_or_default())
@@ -306,23 +374,47 @@ impl Player {
 
         // Per-file picture settings are applied before load so the first frame is already correct.
         self.apply_video_adjust(&per_file);
-        mp(self.engine.set_property("start", &start.map(|s| format!("{s:.3}")).unwrap_or_else(|| "0".into())))?;
-        mp(self.engine.set_property("pause", if paused { "yes" } else { "no" }))?;
-        mp(self.engine.set_property("speed", &format!("{:.3}", per_file.speed.unwrap_or(1.0))))?;
+        mp(self.engine.set_property(
+            "start",
+            &start
+                .map(|s| format!("{s:.3}"))
+                .unwrap_or_else(|| "0".into()),
+        ))?;
+        mp(self
+            .engine
+            .set_property("pause", if paused { "yes" } else { "no" }))?;
+        mp(self
+            .engine
+            .set_property("speed", &format!("{:.3}", per_file.speed.unwrap_or(1.0))))?;
         {
             let mut s = lock(&self.state);
             s.samples.clear();
             s.logs.clear();
             s.saver.reset();
             s.last_verdict = None;
-            s.current = Some(Current { path: path_s.clone(), info: info.clone(), plan: plan.clone() });
+            s.current = Some(Current {
+                path: path_s.clone(),
+                info: info.clone(),
+                plan: plan.clone(),
+            });
         }
         mp(self.engine.command(&["loadfile", &path_s, "replace"]))?;
-        Ok(OpenResult { path: path_s, name, resume_s: start, media_info: info, plan })
+        Ok(OpenResult {
+            path: path_s,
+            name,
+            resume_s: start,
+            media_info: info,
+            plan,
+        })
     }
 
     fn apply_video_adjust(&self, p: &FilePrefs) {
-        for (k, v) in [("brightness", p.brightness), ("contrast", p.contrast), ("saturation", p.saturation), ("gamma", p.gamma)] {
+        for (k, v) in [
+            ("brightness", p.brightness),
+            ("contrast", p.contrast),
+            ("saturation", p.saturation),
+            ("gamma", p.gamma),
+        ] {
             let _ = self.engine.set_property(k, &v.to_string());
         }
     }
@@ -334,7 +426,9 @@ impl Player {
     }
 
     fn update_prefs(&self, f: impl FnOnce(&mut FilePrefs)) {
-        let Some(path) = self.current_path() else { return };
+        let Some(path) = self.current_path() else {
+            return;
+        };
         let db = self.db();
         let mut p = db.prefs_get(&path).ok().flatten().unwrap_or_default();
         f(&mut p);
@@ -352,10 +446,18 @@ impl Player {
                 lock(&self.state).current = None;
                 mp(e.command(&["stop"]))
             }
-            SeekAbs { seconds, exact } => {
-                mp(e.command(&["seek", &format!("{:.3}", seconds.max(0.0)), if exact { "absolute+exact" } else { "absolute+keyframes" }]))
+            SeekAbs { seconds, exact } => mp(e.command(&[
+                "seek",
+                &format!("{:.3}", seconds.max(0.0)),
+                if exact {
+                    "absolute+exact"
+                } else {
+                    "absolute+keyframes"
+                },
+            ])),
+            SeekRel { seconds } => {
+                mp(e.command(&["seek", &format!("{seconds:.3}"), "relative+exact"]))
             }
-            SeekRel { seconds } => mp(e.command(&["seek", &format!("{seconds:.3}"), "relative+exact"])),
             SeekChapter { delta } => mp(e.command(&["add", "chapter", &delta.to_string()])),
             SetVolume { value } => {
                 let v = value.min(130);
@@ -372,7 +474,13 @@ impl Player {
                 let v = value.clamp(0.1, 8.0);
                 mp(e.set_property("speed", &format!("{v:.3}")))?;
                 lock(&self.state).speed = v;
-                self.update_prefs(|p| p.speed = if (v - 1.0).abs() < 0.001 { None } else { Some(v) });
+                self.update_prefs(|p| {
+                    p.speed = if (v - 1.0).abs() < 0.001 {
+                        None
+                    } else {
+                        Some(v)
+                    }
+                });
                 Ok(())
             }
             SetAudioTrack { id } => {
@@ -381,7 +489,14 @@ impl Player {
                 Ok(())
             }
             SetSubTrack { id } => {
-                mp(e.set_property("sid", &if id <= 0 { "no".to_string() } else { id.to_string() }))?;
+                mp(e.set_property(
+                    "sid",
+                    &if id <= 0 {
+                        "no".to_string()
+                    } else {
+                        id.to_string()
+                    },
+                ))?;
                 self.update_prefs(|p| p.sub_track = Some(id.max(0)));
                 Ok(())
             }
@@ -400,7 +515,9 @@ impl Player {
             AddSubtitle { path } => {
                 let p = Path::new(&path);
                 if !p.is_file() || !paths::is_subtitle_ext(p) {
-                    return Err(NovaError::NotMedia(format!("{path} is not a subtitle file")));
+                    return Err(NovaError::NotMedia(format!(
+                        "{path} is not a subtitle file"
+                    )));
                 }
                 mp(e.command(&["sub-add", &path, "select"]))?;
                 self.emit("player:tracks", json!({ "tracks": self.tracks() }));
@@ -421,12 +538,22 @@ impl Player {
             }
             AbCycle => mp(e.command(&["ab-loop"])),
             AbSet { a, b } => {
-                mp(e.set_property("ab-loop-a", &a.map(|v| format!("{v:.3}")).unwrap_or_else(|| "no".into())))?;
-                mp(e.set_property("ab-loop-b", &b.map(|v| format!("{v:.3}")).unwrap_or_else(|| "no".into())))
+                mp(e.set_property(
+                    "ab-loop-a",
+                    &a.map(|v| format!("{v:.3}")).unwrap_or_else(|| "no".into()),
+                ))?;
+                mp(e.set_property(
+                    "ab-loop-b",
+                    &b.map(|v| format!("{v:.3}")).unwrap_or_else(|| "no".into()),
+                ))
             }
             SetVideoAdjust { name, value } => {
-                if !["brightness", "contrast", "saturation", "gamma", "hue"].contains(&name.as_str()) {
-                    return Err(NovaError::Invalid(format!("unknown video adjustment '{name}'")));
+                if !["brightness", "contrast", "saturation", "gamma", "hue"]
+                    .contains(&name.as_str())
+                {
+                    return Err(NovaError::Invalid(format!(
+                        "unknown video adjustment '{name}'"
+                    )));
                 }
                 let v = value.clamp(-100, 100);
                 mp(e.set_property(&name, &v.to_string()))?;
@@ -452,20 +579,34 @@ impl Player {
                 Ok(())
             }
             SetAspect { value } => {
-                let v = valid_aspect(&value).ok_or_else(|| NovaError::Invalid(format!("invalid aspect ratio '{value}'")))?;
+                let v = valid_aspect(&value)
+                    .ok_or_else(|| NovaError::Invalid(format!("invalid aspect ratio '{value}'")))?;
                 mp(e.set_property("video-aspect-override", &v))
             }
             SetRotate { degrees } => {
                 if ![0, 90, 180, 270].contains(&degrees) {
-                    return Err(NovaError::Invalid("rotation must be 0, 90, 180 or 270".into()));
+                    return Err(NovaError::Invalid(
+                        "rotation must be 0, 90, 180 or 270".into(),
+                    ));
                 }
                 mp(e.set_property("video-rotate", &degrees.to_string()))
             }
             SetCrop { preset } => {
-                let (w, h) = (e.get_u64("video-params/w").unwrap_or(0) as u32, e.get_u64("video-params/h").unwrap_or(0) as u32);
-                let value = if w == 0 || h == 0 { String::new() } else { crop_rect(&preset, w, h).unwrap_or_default() };
+                let (w, h) = (
+                    e.get_u64("video-params/w").unwrap_or(0) as u32,
+                    e.get_u64("video-params/h").unwrap_or(0) as u32,
+                );
+                let value = if w == 0 || h == 0 {
+                    String::new()
+                } else {
+                    crop_rect(&preset, w, h).unwrap_or_default()
+                };
                 // `video-crop` needs mpv >= 0.38 (all current Windows builds). Report clearly if it is missing.
-                e.set_property("video-crop", &value).map_err(|er| NovaError::Invalid(format!("This libmpv build does not support cropping ({er})")))
+                e.set_property("video-crop", &value).map_err(|er| {
+                    NovaError::Invalid(format!(
+                        "This libmpv build does not support cropping ({er})"
+                    ))
+                })
             }
             SetZoom { percent } => {
                 let p = percent.clamp(25.0, 400.0);
@@ -475,10 +616,17 @@ impl Player {
                 "on" => mp(e.set_property("deinterlace", "yes")),
                 "off" => mp(e.set_property("deinterlace", "no")),
                 "auto" => {
-                    let interlaced = lock(&self.state).current.as_ref().and_then(|c| c.info.as_ref()).and_then(|i| i.primary_video().map(|v| v.interlaced)).unwrap_or(false);
+                    let interlaced = lock(&self.state)
+                        .current
+                        .as_ref()
+                        .and_then(|c| c.info.as_ref())
+                        .and_then(|i| i.primary_video().map(|v| v.interlaced))
+                        .unwrap_or(false);
                     mp(e.set_property("deinterlace", yn(interlaced)))
                 }
-                _ => Err(NovaError::Invalid("deinterlace must be auto, on or off".into())),
+                _ => Err(NovaError::Invalid(
+                    "deinterlace must be auto, on or off".into(),
+                )),
             },
             SetSharpen { level } => {
                 let level = level.min(3);
@@ -486,7 +634,10 @@ impl Player {
                     mp(e.set_property("glsl-shaders", ""))?;
                 } else {
                     std::fs::create_dir_all(&self.cfg.shader_dir)?;
-                    let f = self.cfg.shader_dir.join(format!("nova-sharpen-{level}.glsl"));
+                    let f = self
+                        .cfg
+                        .shader_dir
+                        .join(format!("nova-sharpen-{level}.glsl"));
                     std::fs::write(&f, sharpen_shader(level))?;
                     mp(e.set_property("glsl-shaders", &f.to_string_lossy()))?;
                 }
@@ -507,7 +658,11 @@ impl Player {
             SetEqualizer { gains } => {
                 let af = {
                     let mut s = lock(&self.state);
-                    s.eq = gains.iter().take(10).map(|g| g.clamp(-12.0, 12.0)).collect();
+                    s.eq = gains
+                        .iter()
+                        .take(10)
+                        .map(|g| g.clamp(-12.0, 12.0))
+                        .collect();
                     build_af(&s.eq, s.normalize)
                 };
                 mp(e.set_property("af", &af))
@@ -521,7 +676,9 @@ impl Player {
                 mp(e.set_property("af", &af))
             }
             SetAudioChannels { mode } => {
-                let m = valid_channels(&mode).ok_or_else(|| NovaError::Invalid(format!("unknown channel layout '{mode}'")))?;
+                let m = valid_channels(&mode).ok_or_else(|| {
+                    NovaError::Invalid(format!("unknown channel layout '{mode}'"))
+                })?;
                 mp(e.set_property("audio-channels", m))
             }
             SetHwdec { mode } => {
@@ -550,13 +707,17 @@ impl Player {
                 self.apply_profile(profile);
                 Ok(())
             }
-            SetLoopFile { value } => mp(e.set_property("loop-file", if value { "inf" } else { "no" })),
+            SetLoopFile { value } => {
+                mp(e.set_property("loop-file", if value { "inf" } else { "no" }))
+            }
         }
     }
 
     /// Re-open the current file at the current position (decoder / profile changes take effect on load).
     pub fn reload_current(&self) -> Result<()> {
-        let Some(path) = self.current_path() else { return Ok(()) };
+        let Some(path) = self.current_path() else {
+            return Ok(());
+        };
         let pos = self.engine.get_f64("time-pos");
         let paused = self.engine.get_bool("pause").unwrap_or(false);
         self.open(&path, pos, paused).map(|_| ())
@@ -570,19 +731,36 @@ impl Player {
     }
 
     pub fn tracks(&self) -> Vec<Track> {
-        self.engine.get_property("track-list").and_then(|j| tracks_from_mpv(&j).ok()).unwrap_or_default()
+        self.engine
+            .get_property("track-list")
+            .and_then(|j| tracks_from_mpv(&j).ok())
+            .unwrap_or_default()
     }
 
     pub fn media_info(&self) -> Option<MediaInfo> {
-        lock(&self.state).current.as_ref().and_then(|c| c.info.clone())
+        lock(&self.state)
+            .current
+            .as_ref()
+            .and_then(|c| c.info.clone())
     }
 
     pub fn audio_devices(&self) -> Vec<AudioDevice> {
-        let Some(j) = self.engine.get_property("audio-device-list") else { return vec![] };
+        let Some(j) = self.engine.get_property("audio-device-list") else {
+            return vec![];
+        };
         serde_json::from_str::<Vec<serde_json::Value>>(&j)
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|d| Some(AudioDevice { name: d.get("name")?.as_str()?.into(), description: d.get("description").and_then(|x| x.as_str()).unwrap_or("").into() }))
+            .filter_map(|d| {
+                Some(AudioDevice {
+                    name: d.get("name")?.as_str()?.into(),
+                    description: d
+                        .get("description")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .into(),
+                })
+            })
             .collect()
     }
 
@@ -590,10 +768,35 @@ impl Player {
         let g = |n: &str| self.engine.get_property(n);
         let mut props = BTreeMap::new();
         for n in [
-            "hwdec", "hwdec-current", "current-vo", "video-format", "video-codec", "container-fps", "estimated-vf-fps", "frame-drop-count",
-            "decoder-frame-drop-count", "vo-delayed-frame-count", "avsync", "file-format", "video-params/w", "video-params/h", "video-params/pixelformat",
-            "video-params/hw-pixelformat", "video-params/colormatrix", "video-params/primaries", "video-params/gamma", "audio-codec-name", "current-ao",
-            "audio-params/hr-channels", "audio-params/samplerate", "gpu-api", "scale", "demuxer-cache-duration", "file-size", "video-bitrate", "audio-bitrate",
+            "hwdec",
+            "hwdec-current",
+            "current-vo",
+            "video-format",
+            "video-codec",
+            "container-fps",
+            "estimated-vf-fps",
+            "frame-drop-count",
+            "decoder-frame-drop-count",
+            "vo-delayed-frame-count",
+            "avsync",
+            "file-format",
+            "video-params/w",
+            "video-params/h",
+            "video-params/pixelformat",
+            "video-params/hw-pixelformat",
+            "video-params/colormatrix",
+            "video-params/primaries",
+            "video-params/gamma",
+            "audio-codec-name",
+            "current-ao",
+            "audio-params/hr-channels",
+            "audio-params/samplerate",
+            "gpu-api",
+            "scale",
+            "demuxer-cache-duration",
+            "file-size",
+            "video-bitrate",
+            "audio-bitrate",
         ] {
             if let Some(v) = g(n) {
                 props.insert(n.to_string(), v);
@@ -618,15 +821,40 @@ impl Player {
     pub fn screenshot(&self) -> Result<String> {
         let (name, pos) = {
             let s = lock(&self.state);
-            (s.current.as_ref().map(|c| paths::display_name(&c.path)).unwrap_or_else(|| "Nova".into()), self.engine.get_f64("time-pos").unwrap_or(0.0))
+            (
+                s.current
+                    .as_ref()
+                    .map(|c| paths::display_name(&c.path))
+                    .unwrap_or_else(|| "Nova".into()),
+                self.engine.get_f64("time-pos").unwrap_or(0.0),
+            )
         };
-        let safe: String = name.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' || c == '.' { c } else { '_' }).collect();
+        let safe: String = name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' || c == '.' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
         std::fs::create_dir_all(&self.cfg.shots_dir)?;
-        let (h, m, sec) = ((pos / 3600.0) as u32, ((pos % 3600.0) / 60.0) as u32, (pos % 60.0) as u32);
-        let mut file = self.cfg.shots_dir.join(format!("{safe} {h:02}-{m:02}-{sec:02}.png"));
+        let (h, m, sec) = (
+            (pos / 3600.0) as u32,
+            ((pos % 3600.0) / 60.0) as u32,
+            (pos % 60.0) as u32,
+        );
+        let mut file = self
+            .cfg
+            .shots_dir
+            .join(format!("{safe} {h:02}-{m:02}-{sec:02}.png"));
         let mut n = 2;
         while file.exists() {
-            file = self.cfg.shots_dir.join(format!("{safe} {h:02}-{m:02}-{sec:02} ({n}).png"));
+            file = self
+                .cfg
+                .shots_dir
+                .join(format!("{safe} {h:02}-{m:02}-{sec:02} ({n}).png"));
             n += 1;
         }
         let f = file.to_string_lossy().into_owned();
@@ -671,7 +899,11 @@ impl Player {
                 Event::PropertyChange { name, value } => self.on_property(&name, value),
                 Event::FileLoaded => self.on_file_loaded(),
                 Event::EndFile { reason, error } => self.on_end_file(reason, error),
-                Event::Log { level, prefix, text } => {
+                Event::Log {
+                    level,
+                    prefix,
+                    text,
+                } => {
                     let mut s = lock(&self.state);
                     s.logs.push_back(format!("[{level}] {prefix}: {text}"));
                     while s.logs.len() > 60 {
@@ -692,15 +924,23 @@ impl Player {
     fn on_property(&self, name: &str, value: Option<String>) {
         match name {
             "time-pos" => {
-                let Some(pos) = value.as_deref().and_then(|v| v.parse::<f64>().ok()) else { return };
+                let Some(pos) = value.as_deref().and_then(|v| v.parse::<f64>().ok()) else {
+                    return;
+                };
                 let (emit_now, save) = {
                     let mut s = lock(&self.state);
-                    let emit_now = s.last_time_emit.map_or(true, |t| t.elapsed() >= Duration::from_millis(100));
+                    let emit_now = s
+                        .last_time_emit
+                        .is_none_or(|t| t.elapsed() >= Duration::from_millis(100));
                     if emit_now {
                         s.last_time_emit = Some(Instant::now());
                     }
                     let now = s.started.elapsed().as_secs_f64();
-                    let save = s.current.as_ref().map(|c| c.path.clone()).filter(|_| s.saver.should_write(now, pos, false));
+                    let save = s
+                        .current
+                        .as_ref()
+                        .map(|c| c.path.clone())
+                        .filter(|_| s.saver.should_write(now, pos, false));
                     (emit_now, save)
                 };
                 if let Some(path) = save {
@@ -736,35 +976,74 @@ impl Player {
     }
 
     fn on_file_loaded(&self) {
-        let Some((path, info)) = lock(&self.state).current.as_ref().map(|c| (c.path.clone(), c.info.clone())) else { return };
+        let Some((path, info)) = lock(&self.state)
+            .current
+            .as_ref()
+            .map(|c| (c.path.clone(), c.info.clone()))
+        else {
+            return;
+        };
         let settings = self.db().settings_load().unwrap_or_default();
         let prefs = self.db().prefs_get(&path).ok().flatten();
 
         // External subtitles next to the file are added (cached, not selected) so our own selection logic decides.
         for sub in paths::find_external_subs(Path::new(&path)) {
-            let _ = self.engine.command(&["sub-add", &sub.to_string_lossy(), "cached"]);
+            let _ = self
+                .engine
+                .command(&["sub-add", &sub.to_string_lossy(), "cached"]);
         }
         let tracks = self.tracks();
-        let audio: Vec<_> = tracks.iter().filter(|t| t.kind == "audio").map(|t| t.lite()).collect();
-        let subs: Vec<_> = tracks.iter().filter(|t| t.kind == "sub").map(|t| t.lite()).collect();
+        let audio: Vec<_> = tracks
+            .iter()
+            .filter(|t| t.kind == "audio")
+            .map(|t| t.lite())
+            .collect();
+        let subs: Vec<_> = tracks
+            .iter()
+            .filter(|t| t.kind == "sub")
+            .map(|t| t.lite())
+            .collect();
 
-        if let Some(id) = pick_audio(&audio, prefs.as_ref().and_then(|p| p.audio_track), &settings.preferred_audio_langs) {
+        if let Some(id) = pick_audio(
+            &audio,
+            prefs.as_ref().and_then(|p| p.audio_track),
+            &settings.preferred_audio_langs,
+        ) {
             let _ = self.engine.set_property("aid", &id.to_string());
         }
-        let mut sid = pick_subtitle(&subs, prefs.as_ref().and_then(|p| p.sub_track), &settings.preferred_sub_langs, settings.subtitles_by_default);
-        if sid == 0 && settings.subtitles_by_default && prefs.as_ref().and_then(|p| p.sub_track).is_none() {
+        let mut sid = pick_subtitle(
+            &subs,
+            prefs.as_ref().and_then(|p| p.sub_track),
+            &settings.preferred_sub_langs,
+            settings.subtitles_by_default,
+        );
+        if sid == 0
+            && settings.subtitles_by_default
+            && prefs.as_ref().and_then(|p| p.sub_track).is_none()
+        {
             if let Some(ext) = tracks.iter().find(|t| t.kind == "sub" && t.external) {
                 sid = ext.id;
             }
         }
-        let _ = self.engine.set_property("sid", &if sid == 0 { "no".to_string() } else { sid.to_string() });
+        let _ = self.engine.set_property(
+            "sid",
+            &if sid == 0 {
+                "no".to_string()
+            } else {
+                sid.to_string()
+            },
+        );
 
         if let Some(p) = &prefs {
             if p.sub_delay_s != 0.0 {
-                let _ = self.engine.set_property("sub-delay", &format!("{:.3}", p.sub_delay_s));
+                let _ = self
+                    .engine
+                    .set_property("sub-delay", &format!("{:.3}", p.sub_delay_s));
             }
             if p.audio_delay_s != 0.0 {
-                let _ = self.engine.set_property("audio-delay", &format!("{:.3}", p.audio_delay_s));
+                let _ = self
+                    .engine
+                    .set_property("audio-delay", &format!("{:.3}", p.audio_delay_s));
             }
         } else {
             let _ = self.engine.set_property("sub-delay", "0");
@@ -774,7 +1053,15 @@ impl Player {
         let duration = self.engine.get_f64("duration");
         if let Some(d) = duration {
             let db = self.db();
-            let _ = db.history_save_position(&path, db.history_get(&path).ok().flatten().map(|h| h.position_s).unwrap_or(0.0), Some(d));
+            let _ = db.history_save_position(
+                &path,
+                db.history_get(&path)
+                    .ok()
+                    .flatten()
+                    .map(|h| h.position_s)
+                    .unwrap_or(0.0),
+                Some(d),
+            );
         }
         let tracks = self.tracks();
         let plan = lock(&self.state).current.as_ref().map(|c| c.plan.clone());
@@ -795,8 +1082,12 @@ impl Player {
 
     /// Dashboard thumbnail + timeline sprite, generated once per file in a low-priority background thread.
     fn spawn_thumbnails(&self, path: String, duration: Option<f64>, info: Option<MediaInfo>) {
-        let Some(ffmpeg_bin) = self.shared.tools.ffmpeg.clone() else { return };
-        let Some(duration) = duration.filter(|d| *d > 1.0) else { return };
+        let Some(ffmpeg_bin) = self.shared.tools.ffmpeg.clone() else {
+            return;
+        };
+        let Some(duration) = duration.filter(|d| *d > 1.0) else {
+            return;
+        };
         // Audio-only files have nothing to thumbnail.
         let video = info.as_ref().and_then(|i| i.primary_video().cloned());
         if info.is_some() && video.is_none() {
@@ -810,35 +1101,85 @@ impl Player {
             inflight.push(path.clone());
         }
         let inflight = self.inflight.clone();
-        let (dir, emit, db, settings_mb) = (self.cfg.thumbs_dir.clone(), self.shared.emit.clone(), self.shared.db.clone(), self.db().settings_load().map(|s| s.thumb_cache_mb).unwrap_or(256));
-        let aspect = video.as_ref().filter(|v| v.height > 0).map(|v| v.width as f64 / v.height as f64).unwrap_or(16.0 / 9.0);
-        let _ = std::thread::Builder::new().name("nova-thumbs".into()).spawn(move || {
-            let meta = std::fs::metadata(&path).ok();
-            let mtime = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
-            let size = meta.map(|m| m.len()).unwrap_or(0);
-            let thumb = dir.join(format!("{}.jpg", thumbcache::cache_key(&path, mtime, size, "poster")));
-            let sprite = dir.join(format!("{}.jpg", thumbcache::cache_key(&path, mtime, size, "sprite")));
-            if !thumb.exists() && ffmpeg::thumbnail(&ffmpeg_bin, Path::new(&path), &thumb, (duration * 0.1).min(60.0), 480, Duration::from_secs(30)).is_err() {
-                // Some files have no decodable frame at 10 %; try the very start before giving up.
-                let _ = ffmpeg::thumbnail(&ffmpeg_bin, Path::new(&path), &thumb, 0.0, 480, Duration::from_secs(30));
-            }
-            if thumb.exists() {
-                let t = thumb.to_string_lossy().into_owned();
-                let _ = lock(&db).history_set_thumb(&path, Some(&t));
-                emit("player:thumb", json!({ "path": path, "thumb": t }));
-            }
-            let sp: Option<Sprite> = if sprite.exists() {
-                // Recompute metadata for an existing sprite (geometry is deterministic from duration/aspect).
-                ffmpeg::sprite_meta(&sprite, duration, aspect)
-            } else {
-                ffmpeg::sprite(&ffmpeg_bin, Path::new(&path), &sprite, duration, aspect, Duration::from_secs(180)).ok()
-            };
-            if let Some(sp) = sp {
-                emit("player:sprite", json!({ "path": path, "sprite": sp }));
-            }
-            let _ = thumbcache::enforce_limit(&dir, settings_mb as u64 * 1024 * 1024);
-            lock(&inflight).retain(|p| *p != path);
-        });
+        let (dir, emit, db, settings_mb) = (
+            self.cfg.thumbs_dir.clone(),
+            self.shared.emit.clone(),
+            self.shared.db.clone(),
+            self.db()
+                .settings_load()
+                .map(|s| s.thumb_cache_mb)
+                .unwrap_or(256),
+        );
+        let aspect = video
+            .as_ref()
+            .filter(|v| v.height > 0)
+            .map(|v| v.width as f64 / v.height as f64)
+            .unwrap_or(16.0 / 9.0);
+        let _ = std::thread::Builder::new()
+            .name("nova-thumbs".into())
+            .spawn(move || {
+                let meta = std::fs::metadata(&path).ok();
+                let mtime = meta
+                    .as_ref()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let size = meta.map(|m| m.len()).unwrap_or(0);
+                let thumb = dir.join(format!(
+                    "{}.jpg",
+                    thumbcache::cache_key(&path, mtime, size, "poster")
+                ));
+                let sprite = dir.join(format!(
+                    "{}.jpg",
+                    thumbcache::cache_key(&path, mtime, size, "sprite")
+                ));
+                if !thumb.exists()
+                    && ffmpeg::thumbnail(
+                        &ffmpeg_bin,
+                        Path::new(&path),
+                        &thumb,
+                        (duration * 0.1).min(60.0),
+                        480,
+                        Duration::from_secs(30),
+                    )
+                    .is_err()
+                {
+                    // Some files have no decodable frame at 10 %; try the very start before giving up.
+                    let _ = ffmpeg::thumbnail(
+                        &ffmpeg_bin,
+                        Path::new(&path),
+                        &thumb,
+                        0.0,
+                        480,
+                        Duration::from_secs(30),
+                    );
+                }
+                if thumb.exists() {
+                    let t = thumb.to_string_lossy().into_owned();
+                    let _ = lock(&db).history_set_thumb(&path, Some(&t));
+                    emit("player:thumb", json!({ "path": path, "thumb": t }));
+                }
+                let sp: Option<Sprite> = if sprite.exists() {
+                    // Recompute metadata for an existing sprite (geometry is deterministic from duration/aspect).
+                    ffmpeg::sprite_meta(&sprite, duration, aspect)
+                } else {
+                    ffmpeg::sprite(
+                        &ffmpeg_bin,
+                        Path::new(&path),
+                        &sprite,
+                        duration,
+                        aspect,
+                        Duration::from_secs(180),
+                    )
+                    .ok()
+                };
+                if let Some(sp) = sp {
+                    emit("player:sprite", json!({ "path": path, "sprite": sp }));
+                }
+                let _ = thumbcache::enforce_limit(&dir, settings_mb as u64 * 1024 * 1024);
+                lock(&inflight).retain(|p| *p != path);
+            });
     }
 
     fn on_end_file(&self, reason: EndReason, error: Option<String>) {
@@ -847,15 +1188,23 @@ impl Player {
         }
         let (logs, info, path) = {
             let s = lock(&self.state);
-            (s.logs.iter().cloned().collect::<Vec<_>>(), s.current.as_ref().and_then(|c| c.info.clone()), s.current.as_ref().map(|c| c.path.clone()))
+            (
+                s.logs.iter().cloned().collect::<Vec<_>>(),
+                s.current.as_ref().and_then(|c| c.info.clone()),
+                s.current.as_ref().map(|c| c.path.clone()),
+            )
         };
         let err = error.unwrap_or_else(|| "unknown error".into());
         let x: Explanation = explain_failure(&err, &logs, info.as_ref());
-        self.emit("player:error", json!({ "path": path, "error": err, "explanation": x, "logs": logs }));
+        self.emit(
+            "player:error",
+            json!({ "path": path, "error": err, "explanation": x, "logs": logs }),
+        );
     }
 
     fn on_tick(&self) {
-        let playing = !lock(&self.state).paused && self.engine.get_bool("idle-active") != Some(true);
+        let playing =
+            !lock(&self.state).paused && self.engine.get_bool("idle-active") != Some(true);
         if !playing {
             return;
         }
@@ -877,7 +1226,9 @@ impl Player {
             while s.samples.len() > 40 {
                 s.samples.pop_front();
             }
-            let Some(cur) = s.current.as_ref() else { return };
+            let Some(cur) = s.current.as_ref() else {
+                return;
+            };
             let samples: Vec<Sample> = s.samples.iter().cloned().collect();
             let requested = e.get_property("hwdec").unwrap_or_default();
             let v = diag::analyze(&DiagInput {
@@ -911,5 +1262,9 @@ impl Player {
 }
 
 fn yn(b: bool) -> &'static str {
-    if b { "yes" } else { "no" }
+    if b {
+        "yes"
+    } else {
+        "no"
+    }
 }

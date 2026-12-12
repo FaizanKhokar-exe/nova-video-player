@@ -7,32 +7,47 @@ use std::path::{Path, PathBuf};
 /// Extensions we *offer* in the open dialog / associate with. Playback is decided by libmpv, not by this list:
 /// `validate_media_path` accepts any readable file, because an extension never tells the whole story.
 pub const VIDEO_EXTS: &[&str] = &[
-    "mp4", "m4v", "mkv", "webm", "avi", "mov", "wmv", "flv", "f4v", "ts", "m2ts", "mts", "mpg", "mpeg", "vob", "3gp",
-    "3g2", "ogv", "ogm", "asf", "rm", "rmvb", "divx", "mxf", "hevc", "h264", "av1", "ivf",
+    "mp4", "m4v", "mkv", "webm", "avi", "mov", "wmv", "flv", "f4v", "ts", "m2ts", "mts", "mpg",
+    "mpeg", "vob", "3gp", "3g2", "ogv", "ogm", "asf", "rm", "rmvb", "divx", "mxf", "hevc", "h264",
+    "av1", "ivf",
 ];
-pub const AUDIO_EXTS: &[&str] =
-    &["mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "aac", "wma", "ac3", "dts", "mka", "ape", "alac", "aiff"];
-pub const SUBTITLE_EXTS: &[&str] = &["srt", "ass", "ssa", "vtt", "sub", "idx", "sup", "smi", "ttml"];
-const INCOMPLETE_EXTS: &[&str] = &["part", "crdownload", "tmp", "download", "partial", "!ut", "aria2"];
+pub const AUDIO_EXTS: &[&str] = &[
+    "mp3", "flac", "wav", "ogg", "oga", "opus", "m4a", "aac", "wma", "ac3", "dts", "mka", "ape",
+    "alac", "aiff",
+];
+pub const SUBTITLE_EXTS: &[&str] = &[
+    "srt", "ass", "ssa", "vtt", "sub", "idx", "sup", "smi", "ttml",
+];
+const INCOMPLETE_EXTS: &[&str] = &[
+    "part",
+    "crdownload",
+    "tmp",
+    "download",
+    "partial",
+    "!ut",
+    "aria2",
+];
 
 fn ext_lower(p: &Path) -> Option<String> {
-    p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase())
+    p.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
 }
 
 pub fn is_video_ext(p: &Path) -> bool {
-    ext_lower(p).map_or(false, |e| VIDEO_EXTS.contains(&e.as_str()))
+    ext_lower(p).is_some_and(|e| VIDEO_EXTS.contains(&e.as_str()))
 }
 pub fn is_audio_ext(p: &Path) -> bool {
-    ext_lower(p).map_or(false, |e| AUDIO_EXTS.contains(&e.as_str()))
+    ext_lower(p).is_some_and(|e| AUDIO_EXTS.contains(&e.as_str()))
 }
 pub fn is_subtitle_ext(p: &Path) -> bool {
-    ext_lower(p).map_or(false, |e| SUBTITLE_EXTS.contains(&e.as_str()))
+    ext_lower(p).is_some_and(|e| SUBTITLE_EXTS.contains(&e.as_str()))
 }
 pub fn is_media_ext(p: &Path) -> bool {
     is_video_ext(p) || is_audio_ext(p)
 }
 pub fn looks_incomplete(p: &Path) -> bool {
-    ext_lower(p).map_or(false, |e| INCOMPLETE_EXTS.contains(&e.as_str()))
+    ext_lower(p).is_some_and(|e| INCOMPLETE_EXTS.contains(&e.as_str()))
 }
 
 /// Remove the Windows verbatim prefix (`\\?\C:\x` -> `C:\x`, `\\?\UNC\srv\share` -> `\\srv\share`) for display and
@@ -76,7 +91,9 @@ pub fn validate_media_path(p: &Path) -> Result<PathBuf> {
         return Err(NovaError::NotMedia(format!("{shown} is empty (0 bytes)")));
     }
     if looks_incomplete(p) {
-        return Err(NovaError::NotMedia(format!("{shown} looks like an unfinished download")));
+        return Err(NovaError::NotMedia(format!(
+            "{shown} looks like an unfinished download"
+        )));
     }
     // Opening for read surfaces permission errors that metadata() hides.
     if let Err(e) = std::fs::File::open(p) {
@@ -140,7 +157,10 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
                 }
             }
             (Some(x), Some(y)) => {
-                let (lx, ly) = (x.to_lowercase().next().unwrap_or(x), y.to_lowercase().next().unwrap_or(y));
+                let (lx, ly) = (
+                    x.to_lowercase().next().unwrap_or(x),
+                    y.to_lowercase().next().unwrap_or(y),
+                );
                 if lx != ly {
                     return lx.cmp(&ly);
                 }
@@ -153,9 +173,15 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 
 /// Other playable files in the same folder, in natural order. Used for previous/next.
 pub fn sibling_playlist(file: &Path) -> Vec<PathBuf> {
-    let Some(dir) = file.parent() else { return vec![file.to_path_buf()] };
+    let Some(dir) = file.parent() else {
+        return vec![file.to_path_buf()];
+    };
     let mut v: Vec<PathBuf> = match std::fs::read_dir(dir) {
-        Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_file() && is_media_ext(p)).collect(),
+        Ok(rd) => rd
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && is_media_ext(p))
+            .collect(),
         Err(_) => vec![],
     };
     if !v.iter().any(|p| p == file) {
@@ -163,8 +189,12 @@ pub fn sibling_playlist(file: &Path) -> Vec<PathBuf> {
     }
     v.sort_by(|a, b| {
         natural_cmp(
-            &a.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
-            &b.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+            &a.file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            &b.file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default(),
         )
     });
     v
@@ -173,7 +203,12 @@ pub fn sibling_playlist(file: &Path) -> Vec<PathBuf> {
 /// Subtitle files sitting next to the video whose name starts with the video's stem
 /// (`movie.mkv` -> `movie.srt`, `movie.en.srt`, `movie.forced.ass`).
 pub fn find_external_subs(video: &Path) -> Vec<PathBuf> {
-    let (Some(dir), Some(stem)) = (video.parent(), video.file_stem().map(|s| s.to_string_lossy().to_lowercase())) else {
+    let (Some(dir), Some(stem)) = (
+        video.parent(),
+        video
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_lowercase()),
+    ) else {
         return vec![];
     };
     let mut v: Vec<PathBuf> = match std::fs::read_dir(dir) {
@@ -183,7 +218,8 @@ pub fn find_external_subs(video: &Path) -> Vec<PathBuf> {
             .filter(|p| {
                 p.is_file()
                     && is_subtitle_ext(p)
-                    && p.file_stem().map_or(false, |s| s.to_string_lossy().to_lowercase().starts_with(&stem))
+                    && p.file_stem()
+                        .is_some_and(|s| s.to_string_lossy().to_lowercase().starts_with(&stem))
             })
             .collect(),
         Err(_) => vec![],
@@ -208,13 +244,19 @@ mod tests {
     #[test]
     fn verbatim_prefix() {
         assert_eq!(strip_verbatim(r"\\?\C:\a\b.mkv"), r"C:\a\b.mkv");
-        assert_eq!(strip_verbatim(r"\\?\UNC\nas\share\b.mkv"), r"\\nas\share\b.mkv");
+        assert_eq!(
+            strip_verbatim(r"\\?\UNC\nas\share\b.mkv"),
+            r"\\nas\share\b.mkv"
+        );
         assert_eq!(strip_verbatim("/home/x"), "/home/x");
     }
 
     #[test]
     fn names() {
-        assert_eq!(display_name(r"C:\Movies\Big.Buck.Bunny.mp4"), "Big.Buck.Bunny");
+        assert_eq!(
+            display_name(r"C:\Movies\Big.Buck.Bunny.mp4"),
+            "Big.Buck.Bunny"
+        );
         assert_eq!(display_name("/a/b/映画.mkv"), "映画");
         assert_eq!(display_name("noext"), "noext");
     }
@@ -222,14 +264,26 @@ mod tests {
     #[test]
     fn validation_errors_are_specific() {
         let d = tempfile::tempdir().unwrap();
-        assert!(matches!(validate_media_path(&d.path().join("nope.mp4")), Err(NovaError::NotFound(_))));
-        assert!(matches!(validate_media_path(d.path()), Err(NovaError::NotMedia(_))));
+        assert!(matches!(
+            validate_media_path(&d.path().join("nope.mp4")),
+            Err(NovaError::NotFound(_))
+        ));
+        assert!(matches!(
+            validate_media_path(d.path()),
+            Err(NovaError::NotMedia(_))
+        ));
         let empty = d.path().join("e.mp4");
         fs::write(&empty, b"").unwrap();
-        assert!(matches!(validate_media_path(&empty), Err(NovaError::NotMedia(_))));
+        assert!(matches!(
+            validate_media_path(&empty),
+            Err(NovaError::NotMedia(_))
+        ));
         let part = d.path().join("f.mkv.part");
         fs::write(&part, b"x").unwrap();
-        assert!(matches!(validate_media_path(&part), Err(NovaError::NotMedia(_))));
+        assert!(matches!(
+            validate_media_path(&part),
+            Err(NovaError::NotMedia(_))
+        ));
         let ok = d.path().join("ok file ü 映画.mp4");
         fs::write(&ok, b"data").unwrap();
         assert!(validate_media_path(&ok).is_ok());
@@ -245,14 +299,27 @@ mod tests {
     #[test]
     fn playlist_and_subs() {
         let d = tempfile::tempdir().unwrap();
-        for n in ["show 10.mkv", "show 2.mkv", "show 2.en.srt", "show 2.ass", "notes.txt", "show 1.mp4"] {
+        for n in [
+            "show 10.mkv",
+            "show 2.mkv",
+            "show 2.en.srt",
+            "show 2.ass",
+            "notes.txt",
+            "show 1.mp4",
+        ] {
             fs::write(d.path().join(n), b"x").unwrap();
         }
         let pl = sibling_playlist(&d.path().join("show 2.mkv"));
-        let names: Vec<_> = pl.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<_> = pl
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(names, ["show 1.mp4", "show 2.mkv", "show 10.mkv"]);
         let subs = find_external_subs(&d.path().join("show 2.mkv"));
-        let sn: Vec<_> = subs.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let sn: Vec<_> = subs
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(sn, ["show 2.ass", "show 2.en.srt"]);
     }
 
