@@ -121,13 +121,27 @@ pub struct Sprite {
     pub count: u32,
 }
 
-/// A single tiled JPEG of evenly spaced frames, for hover previews on the timeline.
-pub fn sprite(ffmpeg: &Path, file: &Path, out: &Path, duration_s: f64, aspect: f64, timeout: Duration) -> Result<Sprite> {
+/// Deterministic tile geometry for a given duration and aspect ratio.
+fn sprite_geometry(duration_s: f64, aspect: f64) -> (u32, u32, u32, u32, f64, u32) {
     let (cols, rows, thumb_w) = (10u32, 10u32, 160u32);
-    let max_frames = (cols * rows) as f64;
-    let interval = (duration_s / max_frames).max(1.0);
+    let interval = (duration_s / (cols * rows) as f64).max(1.0);
     let count = ((duration_s / interval).floor() as u32).clamp(1, cols * rows);
     let thumb_h = (((thumb_w as f64 / aspect.max(0.1)) / 2.0).round() as u32 * 2).max(2);
+    (cols, rows, thumb_w, thumb_h, interval, count)
+}
+
+/// Metadata for a sprite that already exists on disk.
+pub fn sprite_meta(path: &Path, duration_s: f64, aspect: f64) -> Option<Sprite> {
+    if !path.is_file() {
+        return None;
+    }
+    let (cols, rows, thumb_w, thumb_h, interval_s, count) = sprite_geometry(duration_s, aspect);
+    Some(Sprite { path: path.to_string_lossy().into_owned(), cols, rows, thumb_w, thumb_h, interval_s, count })
+}
+
+/// A single tiled JPEG of evenly spaced frames, for hover previews on the timeline.
+pub fn sprite(ffmpeg: &Path, file: &Path, out: &Path, duration_s: f64, aspect: f64, timeout: Duration) -> Result<Sprite> {
+    let (cols, rows, thumb_w, thumb_h, interval, _) = sprite_geometry(duration_s, aspect);
     if let Some(d) = out.parent() {
         std::fs::create_dir_all(d)?;
     }
@@ -138,5 +152,5 @@ pub fn sprite(ffmpeg: &Path, file: &Path, out: &Path, duration_s: f64, aspect: f
     if !o.status_ok || !out.is_file() {
         return Err(NovaError::Invalid(format!("sprite failed: {}", o.stderr.lines().last().unwrap_or(""))));
     }
-    Ok(Sprite { path: out.to_string_lossy().into_owned(), cols, rows, thumb_w, thumb_h, interval_s: interval, count })
+    sprite_meta(out, duration_s, aspect).ok_or_else(|| NovaError::Invalid("sprite missing after generation".into()))
 }

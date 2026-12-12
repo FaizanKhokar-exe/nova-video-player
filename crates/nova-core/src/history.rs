@@ -31,7 +31,7 @@ impl HistoryEntry {
     }
 
     /// Position to resume from, or None if starting over makes more sense
-    /// (less than 5 s in, or within the last 5 % / 10 s of the file).
+    /// (less than 5 s in, or within the last 5 % of the file / last 10 s of a long one).
     pub fn resume_position(&self) -> Option<f64> {
         resume_position(self.position_s, self.duration_s)
     }
@@ -50,7 +50,7 @@ pub fn resume_position(position: f64, duration: Option<f64>) -> Option<f64> {
         return None;
     }
     if let Some(d) = duration {
-        if d > 0.0 && (position >= d * 0.95 || d - position < 10.0) {
+        if d > 0.0 && (position >= d * 0.95 || d - position < (d * 0.1).min(10.0)) {
             return None;
         }
     }
