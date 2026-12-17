@@ -25,6 +25,19 @@ fn ui<T>(r: nova_core::Result<T>) -> R<T> {
     r.map_err(|e| UiError::from(&e))
 }
 
+/// Appends a line to `%TEMP%\\NovaVideo-startup.log`. Local only, never uploaded; helps diagnose hangs and crashes.
+fn startup_log(msg: &str) {
+    use std::io::Write;
+    let path = std::env::temp_dir().join("NovaVideo-startup.log");
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(f, "{msg}");
+    }
+}
+
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -113,6 +126,7 @@ async fn player_init(app: tauri::AppHandle, window: tauri::WebviewWindow) -> R<(
         message: m,
     })?;
     let libmpv_path = lib.loaded_from.clone();
+    startup_log(&format!("player_init: libmpv loaded from {libmpv_path:?}"));
 
     #[cfg(windows)]
     let surface = {
@@ -120,12 +134,29 @@ async fn player_init(app: tauri::AppHandle, window: tauri::WebviewWindow) -> R<(
             code: "surface",
             message: e.to_string(),
         })?;
-        Some(Arc::new(VideoSurface::create(hwnd.0 as isize).map_err(
-            |m| UiError {
+        let parent = hwnd.0 as isize;
+        startup_log("player_init: creating video surface on the UI thread");
+        // A child window must be created on the thread that pumps the parent's messages. Async commands run on a
+        // worker thread, so creating it here would freeze the whole window ("Not responding").
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(VideoSurface::create(parent));
+        })
+        .map_err(|e| UiError {
+            code: "surface",
+            message: e.to_string(),
+        })?;
+        let created = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .map_err(|_| UiError {
                 code: "surface",
-                message: m,
-            },
-        )?))
+                message: "Timed out creating the video surface".into(),
+            })?;
+        startup_log("player_init: surface created");
+        Some(Arc::new(created.map_err(|m| UiError {
+            code: "surface",
+            message: m,
+        })?))
     };
     #[cfg(not(windows))]
     let surface: Option<Arc<VideoSurface>> = {
@@ -167,6 +198,7 @@ async fn player_init(app: tauri::AppHandle, window: tauri::WebviewWindow) -> R<(
         code: "engine",
         message: e.to_string(),
     })?;
+    startup_log("player_init: engine started");
 
     if let (Some(s), Ok(size)) = (&surface, window.inner_size()) {
         s.resize(size.width as i32, size.height as i32);
@@ -509,6 +541,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            std::panic::set_hook(Box::new(|info| startup_log(&format!("PANIC: {info}"))));
+            startup_log("setup: begin");
             let data = app
                 .path()
                 .app_data_dir()
